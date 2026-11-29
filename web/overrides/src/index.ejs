@@ -49,8 +49,10 @@
 	
 	<div id="react"></div>
 
+	<%if (process.env.APP_TARGET != 'extension') { %>
 	<!-- Boond self-hosted runtime connection config -->
 	<script src="/config.js"></script>
+	<% } %>
 
 	<!-- plausible -->
 	<%if (process.env.APP_TARGET != 'extension' && !process.env.BOOND_SELFHOST && !process.env.BOOND_API_URL) { %>

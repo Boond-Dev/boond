@@ -23,6 +23,18 @@ Changing it later requires clearing the extension's storage and reopening setup.
 - Firefox: `about:debugging#/runtime/this-firefox` → Load Temporary Add-on → `extension/firefox/manifest.json`
 
 Publish the contents of `extension/chrome` or `extension/firefox` as the store ZIP.
+Do not zip only the JavaScript/asset files: the archive must include `welcome/`,
+`_locales/`, and `config.js`. A missing `welcome/` makes the toolbar button open a
+blank popup because the client redirects first installs to `/welcome/index.html`.
+
+Package Firefox with the checked script:
+
+```powershell
+.\extension\scripts\package-firefox.ps1
+```
+
+It refuses to package when `welcome/index.html`, `_locales/en/messages.json`,
+the manifest, or the data-collection declaration is missing.
 
 ## Required server settings
 
@@ -75,7 +87,15 @@ vendored upstream manifest. The declaration matches [`PRIVACY.md`](PRIVACY.md).
 
 Before submitting:
 
-1. Replace the upstream Gecko ID with your own unique ID.
+1. Replace the upstream Gecko ID with your own unique ID. When rebuilding, pass it
+   explicitly so a rebuild does not overwrite it:
+
+   ```sh
+   BOOND_FIREFOX_ID='boond@your-domain.example' \
+   BOOND_EXTENSION_AUTHOR='your-publisher-name' \
+   node extension/scripts/build-manifest.cjs . dist/firefox/prod firefox
+   ```
+
 2. Host `PRIVACY.md` at a public URL and use it as the AMO privacy-policy URL.
 3. Run the manifest validator:
 
@@ -83,7 +103,8 @@ Before submitting:
    node extension/scripts/validate-manifest.cjs extension/firefox/manifest.json
    ```
 
-4. Re-zip the contents of `extension/firefox` (the manifest must be at ZIP root).
+4. Package with `extension/scripts/package-firefox.ps1` (the manifest must be at ZIP
+   root, and `welcome/` plus `_locales/` must be present).
 
 If the extension later collects a new category, update the build script, validator,
 privacy policy, and AMO listing together. See

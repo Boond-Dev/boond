@@ -82,7 +82,15 @@ These do not touch upstream client code at all:
    node /path/to/boond/extension/scripts/build-manifest.cjs . dist/chrome/prod chrome
    node /path/to/boond/extension/scripts/build-manifest.cjs . dist/firefox/prod firefox
    node /path/to/boond/extension/scripts/validate-manifest.cjs dist/firefox/prod/manifest.json
+   powershell -File /path/to/boond/extension/scripts/package-firefox.ps1 `
+     -Source dist/firefox/prod -Output boond-firefox.zip
    ```
+
+   The package script checks for `welcome/index.html`, `_locales/en/messages.json`,
+   the manifest, the data-collection declaration, and accidental nested ZIPs. It
+   also writes ZIP entries with forward slashes: `Compress-Archive` writes Windows
+   backslashes, which Firefox does not interpret as directories, so `welcome/` and
+   `_locales/` become invisible and the toolbar button opens a blank popup.
 
 6. Run the contract tests and smoke tests:
 

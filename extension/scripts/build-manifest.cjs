@@ -28,6 +28,10 @@ json.homepage_url = 'https://github.com/driftywinds/boond'
 // build policy rather than editing the vendored upstream manifest.
 if (vendor === 'firefox') {
     const gecko = json.browser_specific_settings?.gecko || {}
+    if (process.env.BOOND_FIREFOX_ID)
+        gecko.id = process.env.BOOND_FIREFOX_ID
+    if (process.env.BOOND_EXTENSION_AUTHOR)
+        json.author = process.env.BOOND_EXTENSION_AUTHOR
     gecko.data_collection_permissions = {
         required: [
             'authenticationInfo',
