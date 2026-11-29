@@ -27,6 +27,7 @@ func TestLocalPutOpenDelete(t *testing.T) {
 	if string(b) != "hello" {
 		t.Fatalf("body=%q", b)
 	}
+	_ = f.Close()
 	if err := l.Delete("covers/1/a.txt"); err != nil {
 		t.Fatal(err)
 	}

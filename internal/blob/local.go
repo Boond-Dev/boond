@@ -32,8 +32,8 @@ func NewLocal(root string) (*Local, error) {
 }
 
 func (l *Local) path(key string) (string, error) {
-	key = strings.TrimPrefix(filepath.ToSlash(key), "/")
-	if key == "" || strings.Contains(key, "..") || strings.HasPrefix(key, "/") {
+	key = filepath.ToSlash(key)
+	if key == "" || strings.Contains(key, "..") || strings.HasPrefix(key, "/") || filepath.IsAbs(key) {
 		return "", fmt.Errorf("invalid blob key")
 	}
 	p := filepath.Join(l.Root, filepath.FromSlash(key))
