@@ -1,0 +1,125 @@
+name: Build and Push Boond Web Image
+
+on:
+  workflow_dispatch:
+    inputs:
+      tags:
+        description: 'Comma-separated image tags (for example: latest,web-v0.1.0)'
+        required: true
+        type: string
+        default: 'latest'
+  push:
+    tags:
+      - 'web-v*'
+
+env:
+  REPO_URL: 'https://github.com/driftywinds/boond'
+  IMAGE_NAME: 'driftywinds/boond-site'
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    concurrency:
+      group: build-push-boond-site
+      cancel-in-progress: false
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Validate tags
+        env:
+          RAW_TAGS: ${{ github.event_name == 'workflow_dispatch' && inputs.tags || github.ref_name }}
+        run: |
+          if [[ -z "${RAW_TAGS// /}" ]]; then
+            echo "tags input must not be empty" >&2
+            exit 1
+          fi
+          IFS=',' read -ra TAG_ARRAY <<< "$RAW_TAGS"
+          first_tag=""
+          for tag in "${TAG_ARRAY[@]}"; do
+            tag="$(echo "$tag" | xargs)"
+            [[ -z "$tag" ]] && continue
+            if [[ ! "$tag" =~ ^[A-Za-z0-9_.-]+$ ]]; then
+              echo "invalid tag: $tag" >&2
+              exit 1
+            fi
+            if [[ -z "$first_tag" ]]; then
+              first_tag="$tag"
+            fi
+          done
+          if [[ -z "$first_tag" ]]; then
+            echo "tags input contained no usable tags" >&2
+            exit 1
+          fi
+          echo "IMAGE_VERSION=$first_tag" >> "$GITHUB_ENV"
+
+      - name: Build metadata
+        run: |
+          echo "BUILD_DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
+          echo "REPO_COMMIT=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+          echo "REPO_SHORT_COMMIT=$(git rev-parse --short HEAD)" >> "$GITHUB_ENV"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Generate tags
+        id: meta
+        env:
+          RAW_TAGS: ${{ github.event_name == 'workflow_dispatch' && inputs.tags || github.ref_name }}
+        run: |
+          IFS=',' read -ra TAG_ARRAY <<< "$RAW_TAGS"
+          ALL_TAGS=""
+          for tag in "${TAG_ARRAY[@]}"; do
+            tag=$(echo "$tag" | xargs)
+            [[ -z "$tag" ]] && continue
+            if [[ -n "$ALL_TAGS" ]]; then
+              ALL_TAGS="$ALL_TAGS,"
+            fi
+            ALL_TAGS="${ALL_TAGS}ghcr.io/${IMAGE_NAME}:${tag}"
+          done
+          echo "tags=$ALL_TAGS" >> "$GITHUB_OUTPUT"
+          echo "Generated tags: $ALL_TAGS"
+
+      - name: Build and push web image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+        with:
+          context: web
+          file: web/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          provenance: true
+          sbom: true
+          labels: |
+            org.opencontainers.image.title=boond-site
+            org.opencontainers.image.description=Self-hosted Raindrop-compatible web client for Boond
+            org.opencontainers.image.url=${{ env.REPO_URL }}
+            org.opencontainers.image.source=${{ env.REPO_URL }}
+            org.opencontainers.image.revision=${{ env.REPO_COMMIT }}
+            org.opencontainers.image.version=${{ env.IMAGE_VERSION }}
+            org.opencontainers.image.created=${{ env.BUILD_DATE }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Summary
+        run: |
+          echo "## Web Build Summary" >> "$GITHUB_STEP_SUMMARY"
+          echo "**Image:** ghcr.io/${IMAGE_NAME}" >> "$GITHUB_STEP_SUMMARY"
+          echo "**Commit:** ${REPO_SHORT_COMMIT}" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "### Built Tags:" >> "$GITHUB_STEP_SUMMARY"
+          echo "${{ steps.meta.outputs.tags }}" | tr ',' '\n' | sed 's/^/- /' >> "$GITHUB_STEP_SUMMARY"

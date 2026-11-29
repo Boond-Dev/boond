@@ -99,32 +99,110 @@ PowerShell equivalent:
 
 ## Separate app and API origins
 
-If the app is at `https://app.example.com` and Boond at `https://api.example.com`,
-set:
+This is the setup for a frontend domain such as
+`https://boond-site.003274.xyz` with the API at
+`https://boond.003274.xyz`.
 
-```js
-window.BOOND_CONFIG = {
-  apiUrl: "https://api.example.com",
-  appUrl: "https://app.example.com",
-  publicPageBase: "https://api.example.com",
-  appHost: "app.example.com"
-};
+### Build the web container
+
+The repository includes [`Dockerfile`](Dockerfile), [`nginx.conf`](nginx.conf), and
+the GitHub workflow [`build-web.yml`](../.github/workflows/build-web.yml).
+
+Build locally:
+
+```sh
+docker build -t boond-site:dev web
 ```
 
-Then configure Boond:
+Run it:
+
+```sh
+docker run --rm -p 3000:80 \
+  -e BOOND_API_URL=https://boond.003274.xyz \
+  -e BOOND_APP_URL=https://boond-site.003274.xyz \
+  -e BOOND_PUBLIC_PAGE_BASE=https://boond.003274.xyz \
+  -e BOOND_APP_HOST=boond-site.003274.xyz \
+  boond-site:dev
+```
+
+The entrypoint writes `/config.js` at container startup, so the same image can be
+pointed at any Boond server without rebuilding.
+
+The workflow publishes:
+
+```text
+ghcr.io/driftywinds/boond-site:latest
+ghcr.io/driftywinds/boond-site:web-v0.1.0
+```
+
+Point Charon at the container port `80` for `boond-site.003274.xyz`.
+
+### Server `.env` changes
+
+On the Boond server, add or change:
 
 ```dotenv
-BOOND_PUBLIC_URL=https://api.example.com
-BOOND_API_URL=https://api.example.com
-BOOND_APP_URL=https://app.example.com
-BOOND_MEDIA_URL=https://api.example.com/media
-BOOND_ALLOWED_ORIGINS=https://app.example.com
-BOOND_COOKIE_DOMAIN=.example.com
+BOOND_PUBLIC_URL=https://boond.003274.xyz
+BOOND_API_URL=https://boond.003274.xyz
+BOOND_APP_URL=https://boond-site.003274.xyz
+BOOND_MEDIA_URL=https://boond.003274.xyz/media
+BOOND_PUBLIC_PAGE_DOMAIN=boond.003274.xyz
+
+# The browser origin that calls the API.
+BOOND_ALLOWED_ORIGINS=https://boond-site.003274.xyz
+
+# Both hosts are subdomains of 003274.xyz, so a parent-domain cookie is same-site.
+BOOND_COOKIE_DOMAIN=.003274.xyz
 BOOND_SECURE_COOKIES=true
 ```
 
-Cookies are cross-site in that setup; use a subdomain of the same registrable
-domain so `SameSite=Lax` cookies are sent.
+Recreate the server container so the cookie/CORS settings apply:
+
+```sh
+docker compose up -d --force-recreate boond
+```
+
+Existing sessions and host-only cookies are invalid after changing the cookie domain;
+sign in again.
+
+The API origin and app origin must share a registrable domain. If they do not,
+`SameSite=Lax` cookies will not be sent on the cross-site API calls; that setup needs
+an explicit cookie/CSRF design, not just CORS.
+
+### Verify
+
+```sh
+curl -i -X OPTIONS https://boond.003274.xyz/v1/auth/email/login \
+  -H 'Origin: https://boond-site.003274.xyz' \
+  -H 'Access-Control-Request-Method: POST'
+
+curl -I https://boond-site.003274.xyz/
+```
+
+The first should return `204` with:
+
+```text
+Access-Control-Allow-Origin: https://boond-site.003274.xyz
+Access-Control-Allow-Credentials: true
+```
+
+Then open the site, sign in, and confirm collection/raindrop writes work.
+
+### Runtime `config.js`
+
+The container entrypoint generates:
+
+```js
+window.BOOND_CONFIG = {
+  apiUrl: "https://boond.003274.xyz",
+  appUrl: "https://boond-site.003274.xyz",
+  publicPageBase: "https://boond.003274.xyz",
+  appHost: "boond-site.003274.xyz"
+};
+```
+
+If you do not use the container, set these values directly in
+`web/build/config.js`.
 
 ## License
 

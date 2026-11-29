@@ -80,6 +80,11 @@ Images are `ghcr.io/driftywinds/boond:<tag>` for `linux/amd64` and `linux/arm64`
 The workflow uses the `GITHUB_TOKEN`; no extra secret is required. Package visibility
 follows the repository/package settings in GitHub.
 
+The web client has a separate workflow, **“Build and Push Boond Web Image”**, which
+publishes `ghcr.io/driftywinds/boond-site:<tag>` on manual dispatch or a `web-v*` tag.
+See [`web/README.md`](web/README.md#separate-app-and-api-origins) for the
+`boond-site.003274.xyz` deployment and required server environment changes.
+
 ## Running locally
 
 Requires Go 1.27+ and PostgreSQL 16+. Docker is the quickest path:
