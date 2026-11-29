@@ -27,14 +27,16 @@ Do not zip only the JavaScript/asset files: the archive must include `welcome/`,
 `_locales/`, and `config.js`. A missing `welcome/` makes the toolbar button open a
 blank popup because the client redirects first installs to `/welcome/index.html`.
 
-Package Firefox with the checked script:
+Package either store build with the checked scripts:
 
 ```powershell
 .\extension\scripts\package-firefox.ps1
+.\extension\scripts\package-chrome.ps1
 ```
 
-It refuses to package when `welcome/index.html`, `_locales/en/messages.json`,
-the manifest, or the data-collection declaration is missing.
+They refuse to package when `welcome/index.html`, `_locales/en/messages.json`, or
+the manifest is missing. The Firefox script also requires the data-collection
+declaration.
 
 ## Required server settings
 
