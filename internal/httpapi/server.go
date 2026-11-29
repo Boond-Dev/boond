@@ -1,0 +1,546 @@
+package httpapi
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/driftywinds/boond/internal/auth"
+	"github.com/driftywinds/boond/internal/config"
+	"github.com/driftywinds/boond/internal/domain"
+	"github.com/driftywinds/boond/internal/platform"
+	"github.com/driftywinds/boond/internal/store"
+	"github.com/go-chi/chi/v5"
+)
+
+type ctxKey string
+
+const (
+	userKey    ctxKey = "user"
+	cookieKey  ctxKey = "cookie-auth"
+	requestKey ctxKey = "request-id"
+)
+
+type Server struct {
+	cfg     config.Config
+	store   *store.Store
+	log     *slog.Logger
+	router  http.Handler
+	limiter *limiter
+}
+
+type limiter struct {
+	mu      sync.Mutex
+	windows map[string]*window
+	limit   int
+}
+
+type window struct {
+	start time.Time
+	count int
+}
+
+func New(cfg config.Config, st *store.Store, log *slog.Logger) *Server {
+	if log == nil {
+		log = slog.Default()
+	}
+	s := &Server{cfg: cfg, store: st, log: log, limiter: &limiter{windows: map[string]*window{}, limit: cfg.RateLimitPerMin}}
+	s.router = s.routes()
+	return s
+}
+
+func (s *Server) Handler() http.Handler { return s.router }
+
+func (s *Server) routes() http.Handler {
+	r := chi.NewRouter()
+	r.Use(s.recoverer)
+	r.Use(s.requestID)
+	r.Use(s.logRequests)
+	r.Use(s.cors)
+	r.Use(s.bodyLimit)
+	r.Use(s.authenticate)
+	r.Use(s.csrf)
+	r.Use(s.rateLimit)
+
+	r.Get("/healthz", s.health)
+	r.Get("/readyz", s.ready)
+	r.Get("/version", s.version)
+	r.Get("/robots.txt", s.robots)
+	r.Get("/sitemap.xml", s.sitemap)
+
+	r.Route("/v1", s.apiRoutes)
+	r.Route("/rest/v1", s.apiRoutes)
+	r.NotFound(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/v2") || strings.HasPrefix(r.URL.Path, "/rest/v2") {
+			s.aiNotImplemented(w)
+			return
+		}
+		s.fail(w, r, domain.NotFound("not found"))
+	})
+	r.MethodNotAllowed(func(w http.ResponseWriter, r *http.Request) {
+		s.fail(w, r, domain.NewError(http.StatusMethodNotAllowed, "method_not_allowed", "method not allowed"))
+	})
+	return r
+}
+
+func (s *Server) apiRoutes(r chi.Router) {
+	r.Route("/auth", s.authRoutes)
+	r.Route("/user", s.userRoutes)
+	r.Route("/oauth", s.oauthRoutes)
+	r.Route("/collections", s.collectionsRoutes)
+	r.Route("/collection", s.collectionRoutes)
+	r.Route("/raindrops", s.raindropsRoutes)
+	r.Route("/raindrop", s.raindropRoutes)
+	r.Route("/tags", s.tagsRoutes)
+	r.Get("/tag", s.legacyTagDelete)
+	r.Route("/filters", s.filtersRoutes)
+	r.Route("/import", s.importRoutes)
+	r.Get("/backups", s.backupsList)
+	r.Get("/backup", s.backupGenerate)
+	r.Get("/backup/{id}.{format}", s.backupDownload)
+	r.Get("/highlights", s.highlightsList)
+	r.Get("/highlights/{collectionId}", s.highlightsList)
+	r.HandleFunc("/ai/*", func(w http.ResponseWriter, r *http.Request) { s.aiNotImplemented(w) })
+}
+
+func (s *Server) authRoutes(r chi.Router) {
+	r.Post("/email/signup", s.signup)
+	r.Post("/email/login", s.login)
+	r.Get("/logout", s.logout)
+	r.Post("/jwt", s.jwtExchange)
+	r.Get("/jwt", s.jwtHandoff)
+	r.Post("/tfa/{challenge}", s.notImplemented("TFA login is not implemented yet"))
+	r.Delete("/tfa/{challenge}", s.notImplemented("TFA login is not implemented yet"))
+	r.Get("/{provider}/native", s.notImplemented("native social login is not configured"))
+	r.Get("/{provider}/callback", s.notImplemented("social login is not configured"))
+	r.Get("/{provider}", s.notImplemented("social login is not configured"))
+}
+
+func (s *Server) userRoutes(r chi.Router) {
+	r.Get("/", s.getUser)
+	r.Put("/", s.updateUser)
+	r.Get("/stats", s.userStats)
+	r.Get("/subscription", s.subscription)
+	r.Post("/subscription/google_restore", s.iapStub)
+	r.Post("/subscription/apple_restore", s.iapStub)
+	r.Get("/tfa", s.notImplemented("TFA setup is not implemented yet"))
+	r.Post("/tfa", s.notImplemented("TFA setup is not implemented yet"))
+	r.Delete("/tfa", s.notImplemented("TFA setup is not implemented yet"))
+	r.Post("/send_email_confirm", s.sendEmailConfirm)
+	r.Get("/remove", s.removeAccountPage)
+	r.Post("/remove", s.removeAccount)
+	r.Put("/avatar", s.notImplemented("avatars are not implemented yet"))
+	r.Post("/avatar", s.notImplemented("avatars are not implemented yet"))
+	r.Post("/connect/fcm_device", s.fcmDevice)
+	r.Get("/connect/{provider}", s.connectProvider)
+	r.Get("/connect/{provider}/revoke", s.connectProvider)
+	r.Get("/{name}", s.publicUser)
+}
+
+func (s *Server) collectionsRoutes(r chi.Router) {
+	r.Get("/", s.listCollections)
+	r.Get("/all", s.listAllCollections)
+	r.Get("/childrens", s.listChildCollections)
+	r.Get("/covers", s.covers)
+	r.Get("/covers/{text}", s.covers)
+	r.Put("/", s.updateCollections)
+	r.Delete("/", s.deleteCollections)
+	r.Put("/merge", s.mergeCollections)
+	r.Put("/clean", s.cleanCollections)
+	r.Get("/{id}/lastAction", s.collectionLastAction)
+	r.Get("/{id}/sharing", s.notImplemented("collection sharing is not implemented yet"))
+	r.Post("/{id}/sharing", s.notImplemented("collection sharing is not implemented yet"))
+	r.Delete("/{id}/sharing", s.notImplemented("collection sharing is not implemented yet"))
+	r.Put("/{id}/sharing/{userId}", s.notImplemented("collection sharing is not implemented yet"))
+	r.Delete("/{id}/sharing/{userId}", s.notImplemented("collection sharing is not implemented yet"))
+	r.Put("/{id}/cover", s.notImplemented("cover uploads are not implemented yet"))
+}
+
+func (s *Server) collectionRoutes(r chi.Router) {
+	r.Post("/", s.createCollection)
+	r.Get("/{id}", s.getCollection)
+	r.Put("/{id}", s.updateCollection)
+	r.Delete("/{id}", s.deleteCollection)
+	r.Get("/{id}/lastAction", s.collectionLastAction)
+}
+
+func (s *Server) raindropsRoutes(r chi.Router) {
+	r.Get("/links", s.raindropsLinks)
+	r.Get("/recent/search", s.recentSearches)
+	r.Delete("/recent/search", s.clearRecentSearches)
+	r.Get("/{collectionId}", s.listRaindrops)
+	r.Put("/{collectionId}", s.batchUpdateRaindrops)
+	r.Delete("/{collectionId}", s.batchDeleteRaindrops)
+	r.Get("/{collectionId}/export.{format}", s.exportRaindrops)
+	r.Get("/{collectionId}/filters", s.filters)
+}
+
+func (s *Server) raindropRoutes(r chi.Router) {
+	r.Post("/", s.createRaindrop)
+	r.Post("/suggest", s.suggest)
+	r.Put("/file", s.notImplemented("file uploads are not implemented yet"))
+	r.Get("/preview/{id}", s.preview)
+	r.Get("/{id}", s.getRaindrop)
+	r.Put("/{id}", s.updateRaindrop)
+	r.Delete("/{id}", s.deleteRaindrop)
+	r.Put("/{id}/cover", s.notImplemented("cover uploads are not implemented yet"))
+	r.Get("/{id}/file", s.notImplemented("file downloads are not implemented yet"))
+	r.Get("/{id}/cache", s.notImplemented("web archive is not implemented yet"))
+	r.Get("/{id}/suggest", s.suggest)
+	r.Get("/{id}/highlights.txt", s.notImplemented("highlight export is not implemented yet"))
+	r.Get("/{id}/highlights.csv", s.notImplemented("highlight export is not implemented yet"))
+}
+
+func (s *Server) tagsRoutes(r chi.Router) {
+	r.Get("/", s.listTags)
+	r.Get("/recent", s.recentTags)
+	r.Get("/{collectionId}", s.listTags)
+	r.Put("/{collectionId}", s.renameTags)
+	r.Delete("/{collectionId}", s.deleteTags)
+	r.Put("/", s.renameTags)
+	r.Delete("/", s.deleteTags)
+}
+
+func (s *Server) filtersRoutes(r chi.Router) {
+	r.Get("/{collectionId}", s.filters)
+}
+
+func (s *Server) importRoutes(r chi.Router) {
+	r.Get("/url/parse", s.notImplemented("URL parsing is not implemented yet"))
+	r.Get("/url/exists", s.urlExists)
+	r.Post("/url/exists", s.urlExists)
+	r.Get("/url/iframeable", s.notImplemented("iframe checks are not implemented yet"))
+	r.Put("/file", s.notImplemented("file import is not implemented yet"))
+	r.Post("/file", s.notImplemented("file import is not implemented yet"))
+}
+
+func (s *Server) oauthRoutes(r chi.Router) {
+	r.Get("/authorize", s.notImplementedAuth("OAuth authorization is not implemented yet"))
+	r.Post("/authorize", s.notImplementedAuth("OAuth authorization is not implemented yet"))
+	r.Post("/access_token", s.notImplemented("OAuth token exchange is not implemented yet"))
+	r.Get("/connections", s.notImplementedAuth("OAuth connections are not implemented yet"))
+	r.Get("/clients", s.notImplementedAuth("OAuth clients are not implemented yet"))
+}
+
+func (s *Server) notImplementedAuth(message string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := s.requireUser(w, r); !ok {
+			return
+		}
+		s.fail(w, r, domain.Unsupported(message))
+	}
+}
+
+func (s *Server) notImplemented(message string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		s.fail(w, r, domain.Unsupported(message))
+	}
+}
+
+// ---- middleware ----
+
+func (s *Server) recoverer(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			if rec := recover(); rec != nil {
+				s.log.Error("panic", "error", rec, "path", r.URL.Path)
+				s.fail(w, r, domain.Internal(fmt.Errorf("panic")))
+			}
+		}()
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) requestID(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		id := r.Header.Get("X-Request-ID")
+		if id == "" || len(id) > 128 {
+			id = platform.RandomHex(8)
+		}
+		w.Header().Set("X-Request-ID", id)
+		ctx := context.WithValue(r.Context(), requestKey, id)
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+func (s *Server) logRequests(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		ww := &statusWriter{ResponseWriter: w, status: 200}
+		next.ServeHTTP(ww, r)
+		s.log.Info("request", "method", r.Method, "path", r.URL.Path, "status", ww.status,
+			"duration_ms", time.Since(start).Milliseconds(), "request_id", r.Context().Value(requestKey))
+	})
+}
+
+type statusWriter struct {
+	http.ResponseWriter
+	status int
+}
+
+func (w *statusWriter) WriteHeader(code int) {
+	w.status = code
+	w.ResponseWriter.WriteHeader(code)
+}
+
+func (s *Server) cors(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		origin := r.Header.Get("Origin")
+		if origin != "" && s.originAllowed(origin) {
+			w.Header().Set("Access-Control-Allow-Origin", origin)
+			w.Header().Set("Vary", "Origin")
+			w.Header().Set("Access-Control-Allow-Credentials", "true")
+			w.Header().Set("Access-Control-Expose-Headers", "ETag, Content-Type, Content-Disposition, Location, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset, RateLimit-Remaining, RateLimit-Reset")
+		}
+		if r.Method == http.MethodOptions {
+			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
+			w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, Accept, Origin, X-Requested-With, If-None-Match, Range")
+			w.Header().Set("Access-Control-Max-Age", "600")
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) bodyLimit(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Body != nil && r.Method != http.MethodGet && r.Method != http.MethodHead {
+			ct := r.Header.Get("Content-Type")
+			if !strings.HasPrefix(ct, "multipart/form-data") {
+				r.Body = http.MaxBytesReader(w, r.Body, s.cfg.MaxBodyBytes)
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) authenticate(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var (
+			user      *domain.User
+			viaCookie bool
+		)
+		if h := r.Header.Get("Authorization"); strings.HasPrefix(strings.ToLower(h), "bearer ") {
+			token := strings.TrimSpace(h[7:])
+			if u, err := s.store.GetUserByBearerHash(r.Context(), auth.HashToken(token)); err == nil {
+				user = u
+			}
+		} else if c, err := r.Cookie(s.cfg.CookieName); err == nil && c.Value != "" {
+			viaCookie = true
+			if u, err := s.store.GetUserBySessionHash(r.Context(), auth.HashToken(c.Value)); err == nil {
+				user = u
+				s.store.TouchSession(r.Context(), c.Value)
+			}
+		}
+		ctx := context.WithValue(r.Context(), userKey, user)
+		ctx = context.WithValue(ctx, cookieKey, viaCookie)
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+func (s *Server) csrf(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions {
+			next.ServeHTTP(w, r)
+			return
+		}
+		if viaCookie, _ := r.Context().Value(cookieKey).(bool); !viaCookie {
+			next.ServeHTTP(w, r)
+			return
+		}
+		origin := r.Header.Get("Origin")
+		if origin != "" && s.originAllowed(origin) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		if origin == "" && strings.EqualFold(r.Header.Get("Sec-Fetch-Site"), "same-origin") {
+			next.ServeHTTP(w, r)
+			return
+		}
+		s.fail(w, r, domain.NewError(http.StatusForbidden, "csrf", "CSRF check failed"))
+	})
+}
+
+func (s *Server) rateLimit(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		key := "ip:" + clientIP(r)
+		if u := userFrom(r.Context()); u != nil {
+			key = fmt.Sprintf("user:%d", u.ID)
+		}
+		if !s.limiter.allow(key, time.Now()) {
+			w.Header().Set("Retry-After", "60")
+			s.fail(w, r, domain.NewError(http.StatusTooManyRequests, "rate_limit", "rate limit exceeded"))
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (l *limiter) allow(key string, now time.Time) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	w := l.windows[key]
+	if w == nil || now.Sub(w.start) >= time.Minute {
+		l.windows[key] = &window{start: now, count: 1}
+		return true
+	}
+	if w.count >= l.limit {
+		return false
+	}
+	w.count++
+	return true
+}
+
+// ---- helpers ----
+
+func userFrom(ctx context.Context) *domain.User {
+	u, _ := ctx.Value(userKey).(*domain.User)
+	return u
+}
+
+func (s *Server) requireUser(w http.ResponseWriter, r *http.Request) (*domain.User, bool) {
+	u := userFrom(r.Context())
+	if u == nil {
+		s.fail(w, r, domain.Unauthorized("Unauthorized"))
+		return nil, false
+	}
+	return u, true
+}
+
+func (s *Server) originAllowed(origin string) bool {
+	for _, allowed := range s.cfg.AllowedOrigins {
+		if strings.EqualFold(strings.TrimRight(allowed, "/"), strings.TrimRight(origin, "/")) {
+			return true
+		}
+	}
+	return false
+}
+
+func clientIP(r *http.Request) string {
+	if r.RemoteAddr == "" {
+		return ""
+	}
+	host := r.RemoteAddr
+	if i := strings.LastIndex(host, ":"); i > 0 {
+		host = host[:i]
+	}
+	return host
+}
+
+func (s *Server) writeSessionCookie(w http.ResponseWriter, token string) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     s.cfg.CookieName,
+		Value:    token,
+		Path:     "/",
+		Domain:   s.cfg.CookieDomain,
+		MaxAge:   int(s.cfg.SessionTTL.Seconds()),
+		HttpOnly: true,
+		Secure:   s.cfg.SecureCookies,
+		SameSite: http.SameSiteLaxMode,
+	})
+}
+
+func (s *Server) clearSessionCookie(w http.ResponseWriter) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     s.cfg.CookieName,
+		Value:    "",
+		Path:     "/",
+		Domain:   s.cfg.CookieDomain,
+		MaxAge:   -1,
+		HttpOnly: true,
+		Secure:   s.cfg.SecureCookies,
+		SameSite: http.SameSiteLaxMode,
+	})
+}
+
+func decodeJSON(r *http.Request, dst any) error {
+	dec := json.NewDecoder(r.Body)
+	return dec.Decode(dst)
+}
+
+func parseID(r *http.Request, name string) (int64, error) {
+	raw := chi.URLParam(r, name)
+	id, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil {
+		return 0, domain.NotFound("not found")
+	}
+	return id, nil
+}
+
+func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
+	e := domain.AsError(err)
+	body := map[string]any{"result": false, "error": e.Code, "errorMessage": e.Message}
+	if e.Status == http.StatusUnauthorized {
+		body["auth"] = false
+	}
+	if e.Status >= 500 {
+		s.log.Error("request failed", "error", e.Err, "path", r.URL.Path)
+	}
+	writeJSON(w, e.Status, body)
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func writeOK(w http.ResponseWriter, item any) {
+	writeJSON(w, http.StatusOK, map[string]any{"result": true, "item": item})
+}
+
+func writeItems(w http.ResponseWriter, items any) {
+	writeJSON(w, http.StatusOK, map[string]any{"result": true, "items": items})
+}
+
+func (s *Server) health(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"status": "ok"})
+}
+
+func (s *Server) ready(w http.ResponseWriter, r *http.Request) {
+	if err := s.store.Ping(r.Context()); err != nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"status": "unavailable"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"status": "ready"})
+}
+
+func (s *Server) version(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"name": "boond", "version": "0.1.0-dev"})
+}
+
+func (s *Server) robots(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	_, _ = w.Write([]byte("User-agent: *\nDisallow: /account\nDisallow: /my\nDisallow: /settings\nDisallow: /v1\nDisallow: /rest/v1\n"))
+}
+
+func (s *Server) sitemap(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+	_, _ = w.Write([]byte(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>`))
+}
+
+func (s *Server) aiNotImplemented(w http.ResponseWriter) {
+	writeJSON(w, http.StatusNotImplemented, map[string]any{"result": false, "error": "not_implemented", "errorMessage": "AI features are not part of Boond"})
+}
+
+func (s *Server) originOrApp(r *http.Request) string {
+	if o := r.Header.Get("Origin"); o != "" {
+		return o
+	}
+	return s.cfg.AppURL.String()
+}
+
+func sameOrigin(raw, target string) bool {
+	return strings.EqualFold(strings.TrimRight(raw, "/"), strings.TrimRight(target, "/"))
+}
+
+var _ = errors.Is

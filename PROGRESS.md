@@ -6,23 +6,24 @@ specification effort. Update it before each commit. Newest entries go at the top
 
 ## Now
 
-- Reconciled the canonical spec, chapters, Go implementation plan, and test plan after
-  the adversarial review; fixed all blockers (upload verbs, body limit, select-all,
-  public descendants, backup/remove shape, OAuth revoke scope, links truncation, AI
-  suggestion gate).
-- Final consistency pass on DDL order, route coverage, table formatting, and links.
+- First Go server vertical slice is implemented and passing embedded-Postgres
+  integration tests: config, schema, cookie auth, users, collections, raindrops,
+  tags, filters, basic search.
+- Next: OAuth token auth, sharing/public pages, then uploads/files and import/export.
 
 ## Next
 
+- Implement OAuth clients/tokens and bearer auth for the official clients.
+- Implement sharing (roles, invitations) and public collection pages/RSS.
+- Implement uploads, covers/avatars, files, and web archive.
+- Implement import/export and backups.
 - Resolve the remaining protocol unknowns with a disposable live-account probe.
-- Turn the spec into the Go module skeleton (`cmd/boond`, `internal/...`) and begin
-  Phase 1 (auth/sessions).
-- Draft an OpenAPI 3.1 file from `docs/api-reference.md` once the endpoint details are
-  frozen.
 - Build the client compatibility patch only after the server passes contract tests.
 
 ## Done
 
+- 2026-11-29: Implemented `cmd/boond` (`serve`, `migrate`, `version`) and the first
+  PostgreSQL-backed API slice with integration tests.
 - 2026-11-29: Initialized the repository on branch `main`.
 - 2026-11-29: Shallow-cloned the four reference repositories into `_refs/` (ignored).
 - 2026-11-29: Read the full public developer-site documentation (v1 REST + MCP).
@@ -33,6 +34,27 @@ specification effort. Update it before each commit. Newest entries go at the top
   Pro-feature policy, client compatibility, and open questions.
 
 ## Log
+
+### 2026-11-29 — Go server vertical slice
+
+- Added `go.mod` (Go 1.27), `cmd/boond`, `internal/config`, `internal/domain`,
+  `internal/platform`, `internal/auth`, `internal/store`, and `internal/httpapi`.
+- Added embedded SQL migrations: users, sessions, collections/groups/shares,
+  raindrops, highlights, tags, stats, outbox, OAuth clients/tokens, email tokens.
+- Implemented:
+  - Argon2id passwords, opaque tokens, username/email login, cookie sessions,
+    bearer-token lookup, logout, account deletion, public user lookup;
+  - collection CRUD, roots/all/children, bulk expand/view/sort, clean, lastAction;
+  - raindrop CRUD, list/paging/sort/basic search, batch update/delete, trash/restore,
+    tags, filters, links cache, duplicate lookup, preview;
+  - `/v1` and `/rest/v1` aliases, CORS, CSRF for cookie writes, body limits, rate
+    limiting, structured JSON errors.
+- Added embedded-Postgres integration tests for the store and HTTP flows; core flow
+  passes end-to-end (signup path, login, collections, raindrops, tags, trash, links).
+- Added `Dockerfile` (distroless), Compose stack, `.env.example`, `Makefile`,
+  Windows dev-DB helper.
+- Known stubs return `501`: TFA, social/JWT handoff, OAuth, sharing/public pages,
+  uploads/files/covers, archive, import/export, reminders, backups, global highlights.
 
 ### 2026-11-29 — Bootstrap
 

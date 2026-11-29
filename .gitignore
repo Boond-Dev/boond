@@ -6,6 +6,7 @@ _refs/
 dist/
 bin/
 coverage/
+data/
 .env
 .env.*
 !.env.example

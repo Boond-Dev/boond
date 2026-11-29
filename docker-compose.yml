@@ -1,0 +1,105 @@
+# Boond — reference local stack.
+#
+#   cp .env.example .env      # once; Windows: Copy-Item .env.example .env
+#   docker compose up -d --build
+#
+# `.env` is written for host-run binaries (DB at localhost:5432); the boond and
+# migrate services override BOOND_DATABASE_URL so they reach the `postgres`
+# service by name. Only postgres publishes 5432, for `make run` / `make migrate`.
+
+name: boond
+
+x-boond-build: &boond-build
+  context: .
+  # Not committed yet; the P0 milestone adds the multi-stage distroless image.
+  dockerfile: Dockerfile
+
+# Shared by `boond` and `migrate`; overrides values from .env where the
+# container network differs from the host.
+x-boond-env: &boond-env
+  BOOND_ADDR: ":8080"
+  BOOND_DATABASE_URL: postgres://boond:boond@postgres:5432/boond?sslmode=disable
+  # Local media root; /data is the only writable path in the image.
+  BOOND_STORAGE_PATH: /data/media
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: boond
+      POSTGRES_USER: boond
+      POSTGRES_PASSWORD: boond
+    # Modest dev-box tuning; raise for real workloads.
+    command:
+      - postgres
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - max_connections=100
+    ports:
+      # Left side is the host port; change it if 5432 is already taken.
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U boond -d boond"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  boond:
+    build: *boond-build
+    image: boond:dev
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      <<: *boond-env
+    ports:
+      - "8080:8080"
+    volumes:
+      # Local media (BOOND_STORAGE_PATH above) survives `docker compose down`.
+      - boond-data:/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["serve"]
+    # Give the server time to drain in-flight uploads on SIGTERM.
+    stop_grace_period: 30s
+    # No container healthcheck yet: the distroless image ships no shell or curl.
+    # It will use `boond healthcheck --url=http://127.0.0.1:8080/healthz` once
+    # that subcommand exists.
+
+  # One-shot migration service. `boond serve` migrates on boot while
+  # BOOND_MIGRATE_ON_START=true (the default), so this is opt-in:
+  #   docker compose --profile migrate run --rm migrate
+  migrate:
+    profiles: ["migrate"]
+    build: *boond-build
+    image: boond:dev
+    restart: "no"
+    env_file:
+      - .env
+    environment:
+      <<: *boond-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["migrate"]
+
+  # Optional DB UI: docker compose --profile tools up -d adminer
+  adminer:
+    profiles: ["tools"]
+    image: adminer:4
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "8081:8080"
+
+volumes:
+  pgdata:
+  boond-data:

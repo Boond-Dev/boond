@@ -11,9 +11,10 @@ The purpose of this repository is to specify the server precisely enough that:
 3. all former Raindrop.io **Pro** features except AI/ML integrations are available to
    every user for free on a self-hosted instance.
 
-This repository is currently in the **reverse-engineering and specification** phase.
-No production server code has been written yet. The implementation plan, API contract,
-and reconstructed architecture live under [`docs/`](docs/README.md).
+The repository contains the completed reverse-engineering specification **and** the
+first implementation milestone of the Go server: configuration, PostgreSQL schema,
+cookie/bearer auth, users, collections, raindrops, tags, filters, and basic search.
+The full contract and reconstructed architecture live under [`docs/`](docs/README.md).
 
 > Boond is not affiliated with or endorsed by Raindrop.io. Raindrop.io's source
 > repositories are used only as behavioural references. Client code is not copied into
@@ -24,6 +25,9 @@ and reconstructed architecture live under [`docs/`](docs/README.md).
 | Path | Purpose |
 | --- | --- |
 | [`SPEC.md`](SPEC.md) | Canonical, implementation-ready server specification |
+| [`cmd/boond/`](cmd/boond/) | Go entrypoint (`serve`, `migrate`, `version`) |
+| [`internal/`](internal/) | Config, domain, store, auth primitives, and HTTP API |
+| [`docker-compose.yml`](docker-compose.yml) | Local PostgreSQL + API stack |
 | [`docs/`](docs/README.md) | Detailed chapters that make up the specification |
 | [`docs/architecture.md`](docs/architecture.md) | Reconstructed Raindrop.io architecture + Boond target design |
 | [`docs/api-reference.md`](docs/api-reference.md) | Endpoint-by-endpoint wire contract |
@@ -62,6 +66,45 @@ and reconstructed architecture live under [`docs/`](docs/README.md).
 5. Read [`docs/open-questions.md`](docs/open-questions.md) for decisions that still need
    evidence.
 
+## Running locally
+
+Requires Go 1.27+ and PostgreSQL 16+. Docker is the quickest path:
+
+```sh
+cp .env.example .env
+docker compose up -d --build
+curl http://localhost:8080/healthz
+```
+
+Without Docker, point `BOOND_DATABASE_URL` at any PostgreSQL 16+ database and run:
+
+```sh
+go run ./cmd/boond migrate
+go run ./cmd/boond serve
+```
+
+The first account is created through `POST /v1/auth/email/signup`. To bootstrap an
+account at boot instead, set `BOOND_BOOTSTRAP_EMAIL`, `BOOND_BOOTSTRAP_USER`, and
+`BOOND_BOOTSTRAP_PASSWORD` (8+ characters).
+
+Database migrations are embedded in the binary and applied by `serve` unless
+`BOOND_MIGRATE_ON_START=false`.
+
+### Implemented so far
+
+- `/v1` and `/rest/v1` aliases; JSON error envelope; CORS; CSRF for cookie writes.
+- Email signup/login/logout, Argon2id passwords, cookie sessions, bearer-token lookup.
+- `GET/PUT /user`, stats, subscription stub, account deletion, public user lookup.
+- Nested collection CRUD, roots/all/children, bulk expand/view/sort, clean, lastAction.
+- Raindrop CRUD, list/paging/sort/basic search, batch update/delete, trash/restore,
+  link list, duplicates lookup, preview, tags, filters.
+- Embedded PostgreSQL migration and embedded-Postgres integration tests.
+
+Still stubbed (explicit `501`): TFA, social/JWT desktop handoff, OAuth clients/tokens,
+sharing/public pages, uploads/files/covers, web archive, imports/exports, reminders,
+backups, backups download, and global highlights. These are the next milestones in
+[`PROGRESS.md`](PROGRESS.md).
+
 ## Reference repositories
 
 - `https://github.com/raindropio/developer-site` — public REST API documentation
@@ -72,7 +115,8 @@ and reconstructed architecture live under [`docs/`](docs/README.md).
 ## Status
 
 **Specification: complete draft, reviewed against the client call sites and the public
-API docs.** No server code has been written yet, by design; the next milestone is the
-Go module skeleton and Phase 1 (auth/sessions). See [`PROGRESS.md`](PROGRESS.md) for the
-live status and [`docs/open-questions.md`](docs/open-questions.md) for the remaining
-protocol decisions.
+API docs. Server: first vertical slice implemented and integration-tested against
+PostgreSQL.** The next milestone is OAuth/token auth and sharing/public pages, followed
+by uploads/files and import/export. See [`PROGRESS.md`](PROGRESS.md) for the live status
+and [`docs/open-questions.md`](docs/open-questions.md) for the remaining protocol
+decisions.

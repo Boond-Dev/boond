@@ -1,0 +1,74 @@
+package httpapi
+
+import (
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"testing"
+
+	"github.com/driftywinds/boond/internal/config"
+	"github.com/driftywinds/boond/internal/store"
+)
+
+func testServer(t *testing.T) *Server {
+	t.Helper()
+	public, _ := url.Parse("http://localhost:8080")
+	cfg := config.Config{
+		PublicURL: public, APIURL: public, AppURL: public, MediaURL: public,
+		CookieName: "boond_session", AllowedOrigins: []string{"http://localhost:8080"},
+		MaxBodyBytes: 32 << 20, RateLimitPerMin: 1000,
+	}
+	return New(cfg, &store.Store{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+}
+
+func TestHealth(t *testing.T) {
+	s := testServer(t)
+	req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
+	rec := httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestRoutesRequireAuth(t *testing.T) {
+	s := testServer(t)
+	paths := []string{
+		"/v1/user", "/v1/user/stats", "/v1/collections", "/v1/collections/all",
+		"/v1/collection/1000001", "/v1/raindrops/0", "/v1/raindrop/1000000001",
+		"/v1/tags", "/v1/tags/0", "/v1/filters/0", "/rest/v1/user",
+		"/v1/highlights", "/v1/highlights/1000001",
+		"/v1/backup/0123456789abcdef01234567.html", "/v1/backups",
+		"/v1/oauth/connections", "/v1/collection/1000001/lastAction",
+	}
+	for _, path := range paths {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		rec := httptest.NewRecorder()
+		s.Handler().ServeHTTP(rec, req)
+		if rec.Code != http.StatusUnauthorized {
+			t.Errorf("%s: status=%d body=%s", path, rec.Code, rec.Body.String())
+		}
+	}
+}
+
+func TestCoversArePublic(t *testing.T) {
+	s := testServer(t)
+	req := httptest.NewRequest(http.MethodGet, "/v1/collections/covers", nil)
+	rec := httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestAIRejected(t *testing.T) {
+	s := testServer(t)
+	req := httptest.NewRequest(http.MethodPost, "/rest/v2/ai/mcp", nil)
+	rec := httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotImplemented {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+}

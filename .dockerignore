@@ -1,0 +1,9 @@
+.git
+_refs
+docs
+research
+bin
+data
+*.env
+.env
+*.log

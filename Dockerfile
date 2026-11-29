@@ -1,0 +1,20 @@
+# syntax=docker/dockerfile:1.7
+FROM golang:1.27-bookworm AS build
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+ARG VERSION=0.1.0-dev
+ARG COMMIT=dev
+ARG BUILD_DATE=unknown
+RUN CGO_ENABLED=0 go build -trimpath \
+    -ldflags "-s -w -X main.version=${VERSION} -X main.commit=${COMMIT} -X main.date=${BUILD_DATE}" \
+    -o /out/boond ./cmd/boond
+
+FROM gcr.io/distroless/static-debian12:nonroot
+COPY --from=build /out/boond /usr/local/bin/boond
+USER nonroot:nonroot
+WORKDIR /data
+EXPOSE 8080
+ENTRYPOINT ["/usr/local/bin/boond"]
+CMD ["serve"]
