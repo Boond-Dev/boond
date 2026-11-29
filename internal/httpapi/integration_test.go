@@ -10,6 +10,9 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/color"
+	"image/png"
 	"io"
 	"log/slog"
 	"mime/multipart"
@@ -651,9 +654,14 @@ func TestIntegrationHTTPUploads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	avatarBytes, _ := io.ReadAll(res.Body)
 	res.Body.Close()
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("avatar status=%d", res.StatusCode)
+	}
+	imgCfg, _, err := image.DecodeConfig(bytes.NewReader(avatarBytes))
+	if err != nil || imgCfg.Width != 512 || imgCfg.Height != 512 {
+		t.Fatalf("avatar dimensions=%dx%d err=%v", imgCfg.Width, imgCfg.Height, err)
 	}
 
 	cover := c.upload("/v1/collection/"+cid+"/cover", "cover", "cover.png", png, nil)
@@ -665,11 +673,14 @@ func TestIntegrationHTTPUploads(t *testing.T) {
 
 func mustPNG(t *testing.T) []byte {
 	t.Helper()
-	b, err := base64.StdEncoding.DecodeString("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p9sAAAAASUVORK5CYII=")
-	if err != nil {
+	src := image.NewRGBA(image.Rect(0, 0, 2, 1))
+	src.Set(0, 0, color.RGBA{R: 255, A: 255})
+	src.Set(1, 0, color.RGBA{B: 255, A: 255})
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, src); err != nil {
 		t.Fatal(err)
 	}
-	return b
+	return buf.Bytes()
 }
 
 func (c *client) upload(path, field, filename string, data []byte, fields map[string]string) map[string]any {

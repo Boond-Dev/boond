@@ -1,8 +1,11 @@
 package httpapi
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
+	"image"
+	"image/jpeg"
 	"io"
 	"mime"
 	"net/http"
@@ -13,6 +16,8 @@ import (
 
 	"github.com/driftywinds/boond/internal/domain"
 	"github.com/driftywinds/boond/internal/platform"
+	xdraw "golang.org/x/image/draw"
+	_ "golang.org/x/image/webp"
 )
 
 func (s *Server) uploadFile(w http.ResponseWriter, r *http.Request) {
@@ -123,7 +128,7 @@ func (s *Server) uploadRaindropCover(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	url, err := s.saveImage(w, r, u.ID, "covers/raindrop", fmt.Sprint(id), "cover", 20<<20)
+	url, err := s.saveImage(w, r, u.ID, "covers/raindrop", fmt.Sprint(id), "cover", 20<<20, 0)
 	if err != nil {
 		writeUploadImageError(w, err)
 		return
@@ -146,7 +151,7 @@ func (s *Server) uploadCollectionCover(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	url, err := s.saveImage(w, r, u.ID, "covers/collection", fmt.Sprint(id), "cover", 20<<20)
+	url, err := s.saveImage(w, r, u.ID, "covers/collection", fmt.Sprint(id), "cover", 20<<20, 0)
 	if err != nil {
 		writeUploadImageError(w, err)
 		return
@@ -164,7 +169,7 @@ func (s *Server) uploadAvatar(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	url, err := s.saveImage(w, r, u.ID, "avatars", fmt.Sprint(u.ID), "avatar", 10<<20)
+	url, err := s.saveImage(w, r, u.ID, "avatars", fmt.Sprint(u.ID), "avatar", 10<<20, 512)
 	if err != nil {
 		writeUploadImageError(w, err)
 		return
@@ -181,7 +186,7 @@ func (s *Server) uploadAvatar(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"result": true, "user": fresh})
 }
 
-func (s *Server) saveImage(w http.ResponseWriter, r *http.Request, userID int64, prefix, id, field string, max int64) (string, error) {
+func (s *Server) saveImage(w http.ResponseWriter, r *http.Request, userID int64, prefix, id, field string, max int64, square int) (string, error) {
 	if s.blobs == nil {
 		return "", errors.New("storage is not configured")
 	}
@@ -209,11 +214,49 @@ func (s *Server) saveImage(w http.ResponseWriter, r *http.Request, userID int64,
 	if _, err := fh.Seek(0, io.SeekStart); err != nil {
 		return "", errImageInvalid
 	}
+	data, err := io.ReadAll(io.LimitReader(fh, max+1))
+	if err != nil || int64(len(data)) > max {
+		return "", errImageTooLarge
+	}
+	if square > 0 {
+		data, err = squareJPEG(data, square)
+		if err != nil {
+			return "", errImageInvalid
+		}
+		ext = ".jpg"
+	}
 	key := fmt.Sprintf("%s/%d/%s/%s%s", prefix, userID, id, platform.RandomToken(8), ext)
-	if _, err := s.blobs.Put(key, fh, max); err != nil {
+	if _, err := s.blobs.Put(key, bytes.NewReader(data), max); err != nil {
 		return "", errImageInvalid
 	}
 	return strings.TrimRight(s.cfg.MediaURL.String(), "/") + "/" + key, nil
+}
+
+func squareJPEG(data []byte, size int) ([]byte, error) {
+	img, _, err := image.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil, err
+	}
+	b := img.Bounds()
+	side := b.Dx()
+	if b.Dy() < side {
+		side = b.Dy()
+	}
+	if side <= 0 {
+		return nil, errImageInvalid
+	}
+	x := b.Min.X + (b.Dx()-side)/2
+	y := b.Min.Y + (b.Dy()-side)/2
+	src := img.(interface {
+		SubImage(image.Rectangle) image.Image
+	}).SubImage(image.Rect(x, y, x+side, y+side))
+	dst := image.NewRGBA(image.Rect(0, 0, size, size))
+	xdraw.CatmullRom.Scale(dst, dst.Bounds(), src, src.Bounds(), xdraw.Over, nil)
+	var out bytes.Buffer
+	if err := jpeg.Encode(&out, dst, &jpeg.Options{Quality: 90}); err != nil {
+		return nil, err
+	}
+	return out.Bytes(), nil
 }
 
 var (

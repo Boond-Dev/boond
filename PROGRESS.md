@@ -36,6 +36,14 @@ specification effort. Update it before each commit. Newest entries go at the top
 
 ## Log
 
+### 2026-11-29 — Avatar crop and image validation
+
+- Avatar and OAuth icon uploads now decode the image, center-crop to a square, scale to
+  512×512 with Catmull-Rom, and store JPEG.
+- Rejects malformed image bytes with `file_invalid` instead of storing arbitrary files.
+- Added a 512×512 dimension assertion to the HTTP upload test and a unit test for the
+  crop/scale helper.
+
 ### 2026-11-29 — Full-text search ranking
 
 - Added a generated `search_vector` column (title A, excerpt B, note C, link D) with a
