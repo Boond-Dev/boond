@@ -18,6 +18,12 @@ const emitFile = (name, data) => {
 const { code } = manifest({ vendor, production: true }, { emitFile })
 const json = JSON.parse(code)
 
+// This is a separate, self-hosted-compatible client, not the upstream product.
+// Use the project name and homepage in store listings.
+json.name = 'Boond'
+json.short_name = 'Boond'
+json.homepage_url = 'https://github.com/driftywinds/boond'
+
 // AMO requires this for new Firefox submissions. Keep the declaration in our
 // build policy rather than editing the vendored upstream manifest.
 if (vendor === 'firefox') {

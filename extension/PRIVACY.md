@@ -22,8 +22,15 @@ you configured**:
 - Collection and bookmark data needed to display the client.
 
 That server is the one you chose; it may be operated by you or by someone you trust.
-The extension does not send this data to Raindrop.io or to any other server by
-default.
+
+The client UI also loads bookmark thumbnails and favicons through Raindrop's public
+image worker at `rdl.ink` (`/render/...` and `/favicon/...`). Those image requests
+disclose the bookmark URL or domain to that third-party service. They do not include
+your account credentials or saved notes. The collection icon picker uses Boond's own
+catalog and does not call `rdl.ink`.
+
+The extension does not send this data to Raindrop.io as an account service, and does
+not send it to any Boond-operated server.
 
 ## What is not collected
 

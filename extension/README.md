@@ -1,7 +1,8 @@
 # Boond browser extensions
 
 Prebuilt Chrome and Firefox extensions, based on the MIT-licensed Raindrop.io
-client. The UI is unchanged except for the server-connection layer.
+client. The UI is unchanged except for the server-connection layer. See
+[`LICENSE`](LICENSE) for the MIT notice.
 
 ## How it works
 
@@ -113,4 +114,5 @@ script so it can include icons and locales from the source tree.
 
 - CORS and cookies must be configured on the server.
 - The extension is not production-ready; see the root README warning.
-- Upstream branding remains in the UI and manifest.
+- Upstream UI branding remains; the store manifest is branded “Boond”.
+- Bookmark thumbnails still use Raindrop’s `rdl.ink` image worker; see `PRIVACY.md`.

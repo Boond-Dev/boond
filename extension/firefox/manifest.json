@@ -1,11 +1,11 @@
 {
   "manifest_version": 3,
   "version": "6.8.6",
-  "name": "Raindrop.io",
+  "name": "Boond",
   "description": "__MSG_appDesc__",
-  "homepage_url": "https://app.raindrop.io",
+  "homepage_url": "https://github.com/driftywinds/boond",
   "author": "Mussabekov Rustem",
-  "short_name": "Raindrop.io",
+  "short_name": "Boond",
   "default_locale": "en",
   "browser_specific_settings": {
     "gecko": {
