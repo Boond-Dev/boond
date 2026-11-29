@@ -26,8 +26,29 @@ if (
 	process.env.APP_TARGET === 'extension' &&
 	typeof localStorage !== 'undefined' &&
 	!localStorage.getItem('boond_server_url')
-)
-	window.location.replace('/welcome/index.html')
+) {
+	// A popup is too small for the onboarding page. Open it in a full tab and
+	// close the popup; a normal page can navigate in place.
+	const ext = typeof browser !== 'undefined' ? browser :
+		(typeof chrome !== 'undefined' ? chrome : null)
+	const welcome = ext && ext.runtime && ext.runtime.getURL ?
+		ext.runtime.getURL('/welcome/index.html') :
+		'/welcome/index.html'
+
+	try {
+		if (
+			ext && ext.tabs && ext.tabs.create &&
+			/[?&]action|sidepanel\.html/.test(window.location.search + window.location.pathname)
+		) {
+			ext.tabs.create({ url: welcome, active: true })
+			window.setTimeout(()=>window.close(), 50)
+		} else {
+			window.location.replace('/welcome/index.html')
+		}
+	} catch (e) {
+		window.location.replace('/welcome/index.html')
+	}
+}
 
 //init redux
 const { store, persistor } = withLocalReducer(localReducers)

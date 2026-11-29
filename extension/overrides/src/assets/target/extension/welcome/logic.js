@@ -85,7 +85,7 @@ async function requestServerPermission(origin) {
     if (!ext || !ext.permissions || !ext.permissions.request)
         return true
     try {
-        return await ext.permissions.request({ origins: [`${origin}/*`] })
+        return await ext.permissions.request({ origins: [`*://${new URL(origin).hostname}/*`] })
     } catch {
         return false
     }

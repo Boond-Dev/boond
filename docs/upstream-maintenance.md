@@ -34,6 +34,7 @@ small, known set of files instead of a giant merge.
 | `src/assets/target/extension/welcome/index.html` | `extension/overrides/...` | First-run server URL overlay. |
 | `src/assets/target/extension/welcome/logic.js` | `extension/overrides/...` | Validate URL, request host permission, persist it, redirect to login. |
 | `build/extension.js` | `extension/overrides/...` | Manifest-build compatibility fallback. |
+| `assets/app.js`, `background.js` | `extension/scripts/fix-extension-bundles.cjs` | Removes the core-js circular import that crashes the popup; opens first-run setup in a tab. |
 | `src/co/picker/icon/*` | `web/overrides/...` and `extension/overrides/...` | Searchable collection icon picker backed by the Boond catalog. |
 | `src/target/extension/manifest/index.js` | upstream (not edited) | Manifest fields are post-processed by `extension/scripts/build-manifest.cjs`. |
 
@@ -79,6 +80,8 @@ These do not touch upstream client code at all:
    BOOND_SELFHOST=true npm run build
    BOOND_SELFHOST=true npm run build:extension:chrome
    BOOND_SELFHOST=true npm run build:extension:firefox
+   node /path/to/boond/extension/scripts/fix-extension-bundles.cjs dist/chrome/prod
+   node /path/to/boond/extension/scripts/fix-extension-bundles.cjs dist/firefox/prod
    node /path/to/boond/extension/scripts/build-manifest.cjs . dist/chrome/prod chrome
    node /path/to/boond/extension/scripts/build-manifest.cjs . dist/firefox/prod firefox
    node /path/to/boond/extension/scripts/validate-manifest.cjs dist/firefox/prod/manifest.json

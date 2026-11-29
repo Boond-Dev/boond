@@ -120,10 +120,16 @@ cp -R extension/overrides/. ./    # extension onboarding + API resolution
 npm ci --ignore-scripts
 BOOND_SELFHOST=true npm run build:extension:chrome
 BOOND_SELFHOST=true npm run build:extension:firefox
+node extension/scripts/fix-extension-bundles.cjs dist/chrome/prod
+node extension/scripts/fix-extension-bundles.cjs dist/firefox/prod
 node extension/scripts/build-manifest.cjs . dist/chrome/prod chrome
 node extension/scripts/build-manifest.cjs . dist/firefox/prod firefox
 node extension/scripts/validate-manifest.cjs dist/firefox/prod/manifest.json
 ```
+
+`fix-extension-bundles.cjs` removes the one core-js circular import that otherwise
+crashes the popup with `TypeError: r is not a function`, and changes first-run popup
+launches to open the setup page in a tab instead of navigating the popup.
 
 Copy `dist/chrome/prod` and `dist/firefox/prod` to `extension/chrome` and
 `extension/firefox`.
