@@ -1,0 +1,54 @@
+{
+  "appDesc": {
+    "message": "Hepsi bir arada yer imi düzenleyicisi",
+    "description": ""
+  },
+  "savePage": {
+    "message": "Sayfayı kaydet",
+    "description": ""
+  },
+  "savePageOrHighlight": {
+    "message": "Yer imi / Vurguları kaydet",
+    "description": ""
+  },
+  "saveLink": {
+    "message": "Bağlantıyı kaydet",
+    "description": ""
+  },
+  "saveImage": {
+    "message": "Resmi kaydet",
+    "description": ""
+  },
+  "saveVideo": {
+    "message": "Videoyu kaydet",
+    "description": ""
+  },
+  "saveHighlight": {
+    "message": "Vurgu ekle",
+    "description": ""
+  },
+  "saveTabs": {
+    "message": "Sekmeleri kaydet",
+    "description": ""
+  },
+  "openRaindrop": {
+    "message": "Raindrop.io web sitesini aç",
+    "description": ""
+  },
+  "openSidePanel": {
+    "message": "Kenar çubuğunu aç",
+    "description": ""
+  },
+  "openApp": {
+    "message": "Uygulamayı aç",
+    "description": ""
+  },
+  "in": {
+    "message": "Raindrop.io'da",
+    "description": ""
+  },
+  "settings": {
+    "message": "Ayarlar",
+    "description": ""
+  }
+}

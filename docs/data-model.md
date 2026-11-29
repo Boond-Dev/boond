@@ -24,7 +24,7 @@ serialized as UTC RFC 3339 with three fractional digits.
    `outbox` rows written in the same transaction as the mutation. This is required for
    correctness under retries.
 7. **Soft delete only where needed.** Collections and raindrops in Trash remain rows.
-   Permanent deletion is physical. Account deletion uses `users.deleted_at` for 7 days,
+   Permanent deletion is physical. Account deletion uses `users.deleted_at` for 24 hours,
    then a purge job removes everything.
 8. **Opaque `lastAction`.** Store a global sequence value and a per-row version; format
    the wire token as `<RFC3339>:<sequence>`. Clients only compare equality.
@@ -911,7 +911,7 @@ recursive query per raindrop.
   `BOOND_BOOTSTRAP_EMAIL`/`BOOND_BOOTSTRAP_PASSWORD`; print a one-time random password
   if not provided.
 - Account deletion: set `users.deleted_at`, revoke sessions/tokens, enqueue purge.
-  Purge after 7 days: delete files, archives, backups, raindrops, collections, tags,
+  Purge after 24 hours: delete files, archives, backups, raindrops, collections, tags,
   OAuth clients, and the user row. Audit entries keep `user_id=NULL`.
 - Backups: row + artifacts; expired artifacts deleted after 30 days. Never include
   uploaded file bytes in backups.

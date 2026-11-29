@@ -317,7 +317,7 @@ confirmation page rather than deleting on a bare GET. `POST /user/remove` is the
 confirmation action:
 
 - Without `confirm=1`, render a small HTML confirmation form (POST to the same path).
-- With `confirm=1` (POST), schedule account deletion after 7 days and immediately
+- With `confirm=1` (POST), schedule account deletion after 24 hours and immediately
   revoke sessions/tokens; or delete immediately with `?immediate=1` for admins.
 - Return 303 to the app with a notice.
 

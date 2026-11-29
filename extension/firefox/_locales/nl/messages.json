@@ -1,0 +1,54 @@
+{
+  "appDesc": {
+    "message": "Alles-in-1 bladwijzer manager",
+    "description": ""
+  },
+  "savePage": {
+    "message": "Pagina opslaan",
+    "description": ""
+  },
+  "savePageOrHighlight": {
+    "message": "Bladwijzer / Markeringen opslaan",
+    "description": ""
+  },
+  "saveLink": {
+    "message": "Link opslaan",
+    "description": ""
+  },
+  "saveImage": {
+    "message": "Afbeelding opslaan",
+    "description": ""
+  },
+  "saveVideo": {
+    "message": "Video opslaan",
+    "description": ""
+  },
+  "saveHighlight": {
+    "message": "Markeringen toevoegen",
+    "description": ""
+  },
+  "saveTabs": {
+    "message": "Tabbladen opslaan",
+    "description": ""
+  },
+  "openRaindrop": {
+    "message": "Raindrop.io website openen",
+    "description": ""
+  },
+  "openSidePanel": {
+    "message": "Zijbalk openen",
+    "description": ""
+  },
+  "openApp": {
+    "message": "App openen",
+    "description": ""
+  },
+  "in": {
+    "message": "in Raindrop.io",
+    "description": ""
+  },
+  "settings": {
+    "message": "Instellingen",
+    "description": ""
+  }
+}

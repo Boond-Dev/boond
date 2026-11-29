@@ -462,8 +462,18 @@ func (s *Server) requireUser(w http.ResponseWriter, r *http.Request) (*domain.Us
 
 func (s *Server) originAllowed(origin string) bool {
 	for _, allowed := range s.cfg.AllowedOrigins {
-		if strings.EqualFold(strings.TrimRight(allowed, "/"), strings.TrimRight(origin, "/")) {
+		allowed = strings.TrimRight(allowed, "/")
+		origin = strings.TrimRight(origin, "/")
+		if strings.EqualFold(allowed, origin) {
 			return true
+		}
+		// Extension origins are generated per installation (and the Chrome ID is
+		// assigned at publish time), so allow an explicit scheme wildcard.
+		if strings.HasSuffix(allowed, "://*") {
+			prefix := strings.TrimSuffix(allowed, "*")
+			if strings.HasPrefix(strings.ToLower(origin), strings.ToLower(prefix)) {
+				return true
+			}
 		}
 	}
 	return false
@@ -481,6 +491,13 @@ func clientIP(r *http.Request) string {
 }
 
 func (s *Server) writeSessionCookie(w http.ResponseWriter, token string) {
+	sameSite := http.SameSiteLaxMode
+	switch strings.ToLower(s.cfg.CookieSameSite) {
+	case "none":
+		sameSite = http.SameSiteNoneMode
+	case "strict":
+		sameSite = http.SameSiteStrictMode
+	}
 	http.SetCookie(w, &http.Cookie{
 		Name:     s.cfg.CookieName,
 		Value:    token,
@@ -489,7 +506,7 @@ func (s *Server) writeSessionCookie(w http.ResponseWriter, token string) {
 		MaxAge:   int(s.cfg.SessionTTL.Seconds()),
 		HttpOnly: true,
 		Secure:   s.cfg.SecureCookies,
-		SameSite: http.SameSiteLaxMode,
+		SameSite: sameSite,
 	})
 }
 

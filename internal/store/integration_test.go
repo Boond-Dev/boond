@@ -193,6 +193,46 @@ func TestIntegrationConcurrentGroupSave(t *testing.T) {
 	}
 }
 
+func TestIntegrationPurgeDeletedUser(t *testing.T) {
+	st := testStore(t)
+	ctx := context.Background()
+	u, err := st.CreateUser(ctx, "purge", "purge@example.com", "Purge", "", 100<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := st.CreateCollection(ctx, u.ID, domain.CollectionInput{Title: strptr("Gone")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CreateRaindrop(ctx, u.ID, domain.RaindropInput{Link: strptr("https://example.com/purge"), CollectionID: &c.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.DeleteUser(ctx, u.ID); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate a tombstone older than the 24 hour retention.
+	if _, err := st.DB.Exec(ctx, `UPDATE users SET deleted_at=now()-interval '25 hours' WHERE id=$1`, u.ID); err != nil {
+		t.Fatal(err)
+	}
+	ids, err := st.PurgeDeletedUsers(ctx, time.Now().Add(-24*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ids) != 1 || ids[0] != u.ID {
+		t.Fatalf("purged=%v", ids)
+	}
+	if _, err := st.GetUserByID(ctx, u.ID); err == nil {
+		t.Fatal("user still exists after purge")
+	}
+	var count int
+	if err := st.DB.QueryRow(ctx, `SELECT count(*) FROM collections WHERE owner_id=$1`, u.ID).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 0 {
+		t.Fatalf("collections remain: %d", count)
+	}
+}
+
 func TestIntegrationReminderSweep(t *testing.T) {
 	st := testStore(t)
 	ctx := context.Background()

@@ -1,0 +1,54 @@
+{
+  "appDesc": {
+    "message": "Gestore segnalibri tutto-in-uno",
+    "description": ""
+  },
+  "savePage": {
+    "message": "Salva pagina",
+    "description": ""
+  },
+  "savePageOrHighlight": {
+    "message": "Segnalibro / Salva evidenziazioni",
+    "description": ""
+  },
+  "saveLink": {
+    "message": "Salva link",
+    "description": ""
+  },
+  "saveImage": {
+    "message": "Salva immagine",
+    "description": ""
+  },
+  "saveVideo": {
+    "message": "Salva video",
+    "description": ""
+  },
+  "saveHighlight": {
+    "message": "Aggiungi evidenziazioni",
+    "description": ""
+  },
+  "saveTabs": {
+    "message": "Salva schede",
+    "description": ""
+  },
+  "openRaindrop": {
+    "message": "Apri sito web Raindrop.io",
+    "description": ""
+  },
+  "openSidePanel": {
+    "message": "Apri barra laterale",
+    "description": ""
+  },
+  "openApp": {
+    "message": "Apri app",
+    "description": ""
+  },
+  "in": {
+    "message": "in Raindrop.io",
+    "description": ""
+  },
+  "settings": {
+    "message": "Impostazioni",
+    "description": ""
+  }
+}

@@ -1,0 +1,54 @@
+{
+  "appDesc": {
+    "message": "올인원 북마크 매니저",
+    "description": ""
+  },
+  "savePage": {
+    "message": "페이지 저장",
+    "description": ""
+  },
+  "savePageOrHighlight": {
+    "message": "북마크 / 하이라이트 저장",
+    "description": ""
+  },
+  "saveLink": {
+    "message": "링크 저장",
+    "description": ""
+  },
+  "saveImage": {
+    "message": "이미지 저장",
+    "description": ""
+  },
+  "saveVideo": {
+    "message": "동영상 저장",
+    "description": ""
+  },
+  "saveHighlight": {
+    "message": "하이라이트 추가",
+    "description": ""
+  },
+  "saveTabs": {
+    "message": "탭 저장",
+    "description": ""
+  },
+  "openRaindrop": {
+    "message": "Raindrop.io 웹사이트 열기",
+    "description": ""
+  },
+  "openSidePanel": {
+    "message": "사이드바 열기",
+    "description": ""
+  },
+  "openApp": {
+    "message": "앱 열기",
+    "description": ""
+  },
+  "in": {
+    "message": "Raindrop.io에서",
+    "description": ""
+  },
+  "settings": {
+    "message": "설정",
+    "description": ""
+  }
+}

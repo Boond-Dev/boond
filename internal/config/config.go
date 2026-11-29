@@ -22,6 +22,7 @@ type Config struct {
 	PageDomain       string
 	CookieName       string
 	CookieDomain     string
+	CookieSameSite   string
 	SecureCookies    bool
 	SessionTTL       time.Duration
 	AllowedOrigins   []string
@@ -70,6 +71,7 @@ func Load() (Config, error) {
 		PageDomain:       env("BOOND_PUBLIC_PAGE_DOMAIN", public.Hostname()),
 		CookieName:       env("BOOND_COOKIE_NAME", "boond_session"),
 		CookieDomain:     os.Getenv("BOOND_COOKIE_DOMAIN"),
+		CookieSameSite:   env("BOOND_COOKIE_SAMESITE", "lax"),
 		SessionTTL:       envDuration("BOOND_SESSION_TTL", 30*24*time.Hour),
 		AllowedOrigins:   envList("BOOND_ALLOWED_ORIGINS", []string{public.Scheme + "://" + public.Host, api.Scheme + "://" + api.Host, app.Scheme + "://" + app.Host}),
 		JWTDoneURIs:      envList("BOOND_JWT_DONE_URIS", []string{app.Scheme + "://" + app.Host, public.Scheme + "://" + public.Host}),

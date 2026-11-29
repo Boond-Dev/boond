@@ -1,0 +1,54 @@
+{
+  "appDesc": {
+    "message": "Gerencie todos seus favoritos em apenas um lugar",
+    "description": ""
+  },
+  "savePage": {
+    "message": "Salvar página",
+    "description": ""
+  },
+  "savePageOrHighlight": {
+    "message": "Favorito / Salvar destaques",
+    "description": ""
+  },
+  "saveLink": {
+    "message": "Salvar link",
+    "description": ""
+  },
+  "saveImage": {
+    "message": "Salvar imagem",
+    "description": ""
+  },
+  "saveVideo": {
+    "message": "Salvar vídeo",
+    "description": ""
+  },
+  "saveHighlight": {
+    "message": "Adicionar destaques",
+    "description": ""
+  },
+  "saveTabs": {
+    "message": "Salvar abas",
+    "description": ""
+  },
+  "openRaindrop": {
+    "message": "Abrir site do Raindrop.io",
+    "description": ""
+  },
+  "openSidePanel": {
+    "message": "Abrir barra lateral",
+    "description": ""
+  },
+  "openApp": {
+    "message": "Abrir aplicativo",
+    "description": ""
+  },
+  "in": {
+    "message": "no Raindrop.io",
+    "description": ""
+  },
+  "settings": {
+    "message": "Configurações",
+    "description": ""
+  }
+}

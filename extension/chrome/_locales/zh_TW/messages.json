@@ -1,0 +1,54 @@
+{
+  "appDesc": {
+    "message": "整合式全功能的書籤管理工具",
+    "description": ""
+  },
+  "savePage": {
+    "message": "儲存網頁",
+    "description": ""
+  },
+  "savePageOrHighlight": {
+    "message": "書籤 / 儲存標記",
+    "description": ""
+  },
+  "saveLink": {
+    "message": "儲存連結",
+    "description": ""
+  },
+  "saveImage": {
+    "message": "儲存圖片",
+    "description": ""
+  },
+  "saveVideo": {
+    "message": "儲存影片",
+    "description": ""
+  },
+  "saveHighlight": {
+    "message": "新增標記",
+    "description": ""
+  },
+  "saveTabs": {
+    "message": "儲存分頁",
+    "description": ""
+  },
+  "openRaindrop": {
+    "message": "開啟Raindrop.io網站",
+    "description": ""
+  },
+  "openSidePanel": {
+    "message": "開啟側邊欄",
+    "description": ""
+  },
+  "openApp": {
+    "message": "開啟應用程式",
+    "description": ""
+  },
+  "in": {
+    "message": "在Raindrop.io中",
+    "description": ""
+  },
+  "settings": {
+    "message": "設定",
+    "description": ""
+  }
+}

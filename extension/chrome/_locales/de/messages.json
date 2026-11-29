@@ -1,0 +1,54 @@
+{
+  "appDesc": {
+    "message": "All-in-One-Lesezeichen-Manager",
+    "description": ""
+  },
+  "savePage": {
+    "message": "Seite speichern",
+    "description": ""
+  },
+  "savePageOrHighlight": {
+    "message": "Lesezeichen / Highlights speichern",
+    "description": ""
+  },
+  "saveLink": {
+    "message": "Link speichern",
+    "description": ""
+  },
+  "saveImage": {
+    "message": "Bild speichern",
+    "description": ""
+  },
+  "saveVideo": {
+    "message": "Video speichern",
+    "description": ""
+  },
+  "saveHighlight": {
+    "message": "Highlights hinzufügen",
+    "description": ""
+  },
+  "saveTabs": {
+    "message": "Tabs speichern",
+    "description": ""
+  },
+  "openRaindrop": {
+    "message": "Raindrop.io Website öffnen",
+    "description": ""
+  },
+  "openSidePanel": {
+    "message": "Seitenleiste öffnen",
+    "description": ""
+  },
+  "openApp": {
+    "message": "App öffnen",
+    "description": ""
+  },
+  "in": {
+    "message": "in Raindrop.io",
+    "description": ""
+  },
+  "settings": {
+    "message": "Einstellungen",
+    "description": ""
+  }
+}

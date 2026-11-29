@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -79,6 +81,7 @@ func run() error {
 			return err
 		}
 		go reminderLoop(context.Background(), st, log)
+		go purgeLoop(context.Background(), st, log, cfg.StoragePath)
 		return serve(cfg, st, log)
 	default:
 		return fmt.Errorf("unknown command %q (want serve, migrate, or version)", cmd)
@@ -112,6 +115,34 @@ func bootstrap(ctx context.Context, st *store.Store, cfg config.Config, log *slo
 	}
 	log.Info("bootstrap user created", "user_id", user.ID, "username", user.Name)
 	return nil
+}
+
+func purgeLoop(ctx context.Context, st *store.Store, log *slog.Logger, storagePath string) {
+	sweep := func() {
+		ids, err := st.PurgeDeletedUsers(ctx, time.Now().UTC().Add(-24*time.Hour))
+		if err != nil {
+			log.Error("account purge", "error", err)
+			return
+		}
+		for _, id := range ids {
+			// Remove per-user media that the database cannot reference anymore.
+			for _, prefix := range []string{"avatars", "files", "cache"} {
+				_ = os.RemoveAll(filepath.Join(storagePath, prefix, strconv.FormatInt(id, 10)))
+			}
+			log.Info("purged deleted account", "user_id", id)
+		}
+	}
+	sweep()
+	ticker := time.NewTicker(time.Hour)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			sweep()
+		}
+	}
 }
 
 func reminderLoop(ctx context.Context, st *store.Store, log *slog.Logger) {

@@ -1,0 +1,54 @@
+{
+  "appDesc": {
+    "message": "ऑल-इन-वन बुकमार्क प्रबंधक",
+    "description": ""
+  },
+  "savePage": {
+    "message": "पृष्ठ सुरक्षित करें",
+    "description": ""
+  },
+  "savePageOrHighlight": {
+    "message": "बुकमार्क / हाइलाइट सहेजें",
+    "description": ""
+  },
+  "saveLink": {
+    "message": "लिंक सहेजें",
+    "description": ""
+  },
+  "saveImage": {
+    "message": "छवि सहेजें",
+    "description": ""
+  },
+  "saveVideo": {
+    "message": "वीडियो सहेजें",
+    "description": ""
+  },
+  "saveHighlight": {
+    "message": "हाइलाइट जोड़ें",
+    "description": ""
+  },
+  "saveTabs": {
+    "message": "टैब सहेजें",
+    "description": ""
+  },
+  "openRaindrop": {
+    "message": "Raindrop.io वेबसाइट खोलें",
+    "description": ""
+  },
+  "openSidePanel": {
+    "message": "साइडबार खोलें",
+    "description": ""
+  },
+  "openApp": {
+    "message": "ऐप खोलें",
+    "description": ""
+  },
+  "in": {
+    "message": "Raindrop.io में",
+    "description": ""
+  },
+  "settings": {
+    "message": "समायोजन",
+    "description": ""
+  }
+}

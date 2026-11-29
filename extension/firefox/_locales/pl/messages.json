@@ -1,0 +1,54 @@
+{
+  "appDesc": {
+    "message": "Uniwersalny menedżer zakładek",
+    "description": ""
+  },
+  "savePage": {
+    "message": "Zapisz stronę",
+    "description": ""
+  },
+  "savePageOrHighlight": {
+    "message": "Zakładka / Zapisz wyróżnienia",
+    "description": ""
+  },
+  "saveLink": {
+    "message": "Zapisz link",
+    "description": ""
+  },
+  "saveImage": {
+    "message": "Zapisz obraz",
+    "description": ""
+  },
+  "saveVideo": {
+    "message": "Zapisz wideo",
+    "description": ""
+  },
+  "saveHighlight": {
+    "message": "Dodaj wyróżnienia",
+    "description": ""
+  },
+  "saveTabs": {
+    "message": "Zapisz karty",
+    "description": ""
+  },
+  "openRaindrop": {
+    "message": "Otwórz stronę Raindrop.io",
+    "description": ""
+  },
+  "openSidePanel": {
+    "message": "Otwórz panel boczny",
+    "description": ""
+  },
+  "openApp": {
+    "message": "Otwórz aplikację",
+    "description": ""
+  },
+  "in": {
+    "message": "w Raindrop.io",
+    "description": ""
+  },
+  "settings": {
+    "message": "Ustawienia",
+    "description": ""
+  }
+}

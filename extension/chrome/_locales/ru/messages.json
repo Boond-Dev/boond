@@ -1,0 +1,54 @@
+{
+  "appDesc": {
+    "message": "Менеджер закладок \"все в одном\"",
+    "description": ""
+  },
+  "savePage": {
+    "message": "Сохранить страницу",
+    "description": ""
+  },
+  "savePageOrHighlight": {
+    "message": "Закладка / Сохранить цитаты",
+    "description": ""
+  },
+  "saveLink": {
+    "message": "Сохранить ссылку",
+    "description": ""
+  },
+  "saveImage": {
+    "message": "Сохранить картинку",
+    "description": ""
+  },
+  "saveVideo": {
+    "message": "Сохранить видео",
+    "description": ""
+  },
+  "saveHighlight": {
+    "message": "Добавить цитату",
+    "description": ""
+  },
+  "saveTabs": {
+    "message": "Сохранить вкладки",
+    "description": ""
+  },
+  "openRaindrop": {
+    "message": "Открыть сайт Raindrop.io",
+    "description": ""
+  },
+  "openSidePanel": {
+    "message": "Открыть боковую панель",
+    "description": ""
+  },
+  "openApp": {
+    "message": "Открыть приложение",
+    "description": ""
+  },
+  "in": {
+    "message": "в Raindrop.io",
+    "description": ""
+  },
+  "settings": {
+    "message": "Настройки",
+    "description": ""
+  }
+}

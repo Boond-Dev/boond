@@ -1,5 +1,10 @@
 # Boond
 
+> **Proof of concept.** Boond is deployable and useful for testing, but it is not
+> production-ready. Expect breaking changes and bugs. Nothing here comes with any
+> guarantee of data safety, uptime, security, or production suitability. Back up your
+> database and media before using it.
+
 **Boond** (Hindi: *बूँद*, "drop") is a clean-room, self-hostable reimplementation of the
 Raindrop.io server, written in Go.
 
@@ -30,6 +35,7 @@ the Go binary. The full contract and reconstructed architecture live under
 | [`internal/`](internal/) | Config, domain, store, auth primitives, and HTTP API |
 | [`docker-compose.yml`](docker-compose.yml) | PostgreSQL + API stack |
 | [`web/`](web/) | Prebuilt self-hosted web client, connection overrides, Caddy example |
+| [`extension/`](extension/) | Prebuilt Chrome/Firefox extensions with first-run server URL setup |
 | [`docs/`](docs/README.md) | Detailed chapters that make up the specification |
 | [`docs/architecture.md`](docs/architecture.md) | Reconstructed Raindrop.io architecture + Boond target design |
 | [`docs/api-reference.md`](docs/api-reference.md) | Endpoint-by-endpoint wire contract |
@@ -137,6 +143,7 @@ Database migrations are embedded in the binary and applied by `serve` unless
   reset and email-confirmation token flows.
 - Highlights: global/scoped listing and TXT/CSV export; recent searches; collection
   merge.
+- Soft-deleted accounts are purged after 24 hours by a background worker.
 - Embedded PostgreSQL migration and embedded-Postgres integration tests.
 
 Archive capture is implemented with SSRF guards and HTML sanitization; reminder

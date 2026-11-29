@@ -183,7 +183,9 @@ func (s *Server) uploadAvatar(w http.ResponseWriter, r *http.Request) {
 	if fresh == nil {
 		fresh = u
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"result": true, "user": fresh})
+	// `user` is the current web-client contract; `item` keeps older clients
+	// working when they expect the uploaded object under that key.
+	writeJSON(w, http.StatusOK, map[string]any{"result": true, "user": fresh, "item": fresh})
 }
 
 func (s *Server) saveImage(w http.ResponseWriter, r *http.Request, userID int64, prefix, id, field string, max int64, square int) (string, error) {

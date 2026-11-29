@@ -36,6 +36,20 @@ specification effort. Update it before each commit. Newest entries go at the top
 
 ## Log
 
+### 2026-11-29 — Account purge and browser extensions
+
+- Added a 24-hour soft-delete purge worker. It clears non-cascading share/invite
+  references, preserves shared raindrops by reassigning `creator_id`, then hard-deletes
+  the user; the database cascades collections/raindrops/sessions.
+- Added prebuilt Chrome and Firefox extensions under `extension/chrome` and
+  `extension/firefox`. First install opens server-URL setup, requests host access, stores
+  the URL in extension storage + localStorage, then opens the normal login flow.
+- Extension API calls resolve the stored server URL, including background service-worker
+  requests; CORS supports `chrome-extension://*`/`moz-extension://*` and cookies support
+  `BOOND_COOKIE_SAMESITE=none`.
+- Avatar uploads now return both `user` (current web client) and `item` (older clients);
+  the live test showed a valid 512×512 JPEG served with `image/jpeg`.
+
 ### 2026-11-29 — Import tree and Unsorted fixes
 
 - Root-caused the destroyed folder tree: `<DD>` descriptions immediately before a

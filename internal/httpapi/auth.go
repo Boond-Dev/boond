@@ -235,7 +235,7 @@ func (s *Server) removeAccountPage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	_, _ = w.Write([]byte(`<!doctype html><meta charset="utf-8"><title>Delete account</title>
 <body style="font-family:system-ui;max-width:40rem;margin:4rem auto">
-<h1>Delete your Boond account?</h1><p>This schedules deletion after 7 days. Sessions are revoked immediately.</p>
+<h1>Delete your Boond account?</h1><p>This schedules deletion after 24 hours. Sessions are revoked immediately.</p>
 <form method="post" action="/v1/user/remove"><button type="submit">Delete account</button></form></body>`))
 }
 

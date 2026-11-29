@@ -1,0 +1,54 @@
+{
+  "appDesc": {
+    "message": "全部入りブックマーク管理ツール",
+    "description": ""
+  },
+  "savePage": {
+    "message": "ページを保存",
+    "description": ""
+  },
+  "savePageOrHighlight": {
+    "message": "ブックマーク / ハイライトを保存",
+    "description": ""
+  },
+  "saveLink": {
+    "message": "リンクを保存",
+    "description": ""
+  },
+  "saveImage": {
+    "message": "画像を保存",
+    "description": ""
+  },
+  "saveVideo": {
+    "message": "動画を保存",
+    "description": ""
+  },
+  "saveHighlight": {
+    "message": "ハイライトを追加",
+    "description": ""
+  },
+  "saveTabs": {
+    "message": "タブを保存",
+    "description": ""
+  },
+  "openRaindrop": {
+    "message": "Raindrop.ioウェブサイトを開く",
+    "description": ""
+  },
+  "openSidePanel": {
+    "message": "サイドバーを開く",
+    "description": ""
+  },
+  "openApp": {
+    "message": "アプリを開く",
+    "description": ""
+  },
+  "in": {
+    "message": "Raindrop.ioで",
+    "description": ""
+  },
+  "settings": {
+    "message": "設定",
+    "description": ""
+  }
+}

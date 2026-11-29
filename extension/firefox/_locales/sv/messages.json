@@ -1,0 +1,54 @@
+{
+  "appDesc": {
+    "message": "Allt i ett bokmärkeshanterare",
+    "description": ""
+  },
+  "savePage": {
+    "message": "Spara sidan",
+    "description": ""
+  },
+  "savePageOrHighlight": {
+    "message": "Bokmärke / Spara markeringar",
+    "description": ""
+  },
+  "saveLink": {
+    "message": "Spara länk",
+    "description": ""
+  },
+  "saveImage": {
+    "message": "Spara bild",
+    "description": ""
+  },
+  "saveVideo": {
+    "message": "Spara video",
+    "description": ""
+  },
+  "saveHighlight": {
+    "message": "Lägg till markeringar",
+    "description": ""
+  },
+  "saveTabs": {
+    "message": "Spara flikar",
+    "description": ""
+  },
+  "openRaindrop": {
+    "message": "Öppna Raindrop.io webbplats",
+    "description": ""
+  },
+  "openSidePanel": {
+    "message": "Öppna sidofält",
+    "description": ""
+  },
+  "openApp": {
+    "message": "Öppna app",
+    "description": ""
+  },
+  "in": {
+    "message": "i Raindrop.io",
+    "description": ""
+  },
+  "settings": {
+    "message": "Inställningar",
+    "description": ""
+  }
+}
