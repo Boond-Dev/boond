@@ -74,6 +74,27 @@ func (s *Store) AddFileUsage(ctx context.Context, userID, delta int64) error {
 	return err
 }
 
+func (s *Store) TrashFiles(ctx context.Context, userID int64) ([]domain.File, error) {
+	rows, err := s.DB.Query(ctx, `SELECT file_json FROM raindrops
+		WHERE owner_id=$1 AND collection_id=-99 AND file_json IS NOT NULL`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []domain.File
+	for rows.Next() {
+		var raw []byte
+		if err := rows.Scan(&raw); err != nil {
+			return nil, err
+		}
+		var f domain.File
+		if json.Unmarshal(raw, &f) == nil && f.Key != "" {
+			out = append(out, f)
+		}
+	}
+	return out, rows.Err()
+}
+
 func (s *Store) FileUsage(ctx context.Context, userID int64) (int64, int64, error) {
 	var used, quota int64
 	err := s.DB.QueryRow(ctx, `SELECT files_used_bytes, files_quota_bytes FROM users WHERE id=$1`, userID).Scan(&used, &quota)

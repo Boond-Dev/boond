@@ -98,6 +98,15 @@ func TestIntegrationCoreFlow(t *testing.T) {
 	if count != 1 || len(list) != 1 {
 		t.Fatalf("list count=%d len=%d", count, len(list))
 	}
+	for query, want := range map[string]int{"#Read": 1, "#missing": 0, "type:link": 1, "-Example": 0, "important:true": 0} {
+		_, n, err := st.ListRaindrops(ctx, u.ID, c.ID, query, "-created", 0, 50, false)
+		if err != nil {
+			t.Fatalf("search %q: %v", query, err)
+		}
+		if n != want {
+			t.Errorf("search %q count=%d want=%d", query, n, want)
+		}
+	}
 
 	stats, err := st.Stats(ctx, u.ID)
 	if err != nil {
@@ -107,7 +116,7 @@ func TestIntegrationCoreFlow(t *testing.T) {
 		t.Fatalf("stats: %+v", stats)
 	}
 
-	tags, err := st.ListTags(ctx, u.ID, 0)
+	tags, err := st.ListTags(ctx, u.ID, 0, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,7 +124,7 @@ func TestIntegrationCoreFlow(t *testing.T) {
 		t.Fatalf("tags: %+v", tags)
 	}
 
-	filters, err := st.Filters(ctx, u.ID, 0, "")
+	filters, err := st.Filters(ctx, u.ID, 0, "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -196,6 +205,10 @@ func TestIntegrationSharingAndPublic(t *testing.T) {
 	if shared.Access.Level != 3 {
 		t.Fatalf("access=%+v", shared.Access)
 	}
+	renamed, err := st.UpdateCollection(ctx, member.ID, c.ID, domain.CollectionInput{Title: strptr("Renamed by member")})
+	if err != nil || renamed.Title != "Renamed by member" {
+		t.Fatalf("member edit failed: %+v err=%v", renamed, err)
+	}
 	if _, err := st.CreateRaindrop(ctx, member.ID, domain.RaindropInput{
 		Link: strptr("https://example.com/shared"), CollectionID: &c.ID,
 	}); err != nil {
@@ -217,6 +230,10 @@ func TestIntegrationSharingAndPublic(t *testing.T) {
 	items, err := st.SharingList(ctx, owner.ID, c.ID)
 	if err != nil || len(items) != 1 || items[0].Role != "viewer" {
 		t.Fatalf("sharing=%+v err=%v", items, err)
+	}
+	own, err := st.SharingList(ctx, member.ID, c.ID)
+	if err != nil || len(own) != 1 || own[0].Email != "member@example.com" {
+		t.Fatalf("viewer should see own email: %+v err=%v", own, err)
 	}
 
 	public, err := st.UpdateCollection(ctx, owner.ID, c.ID, domain.CollectionInput{Public: boolptr(true)})
@@ -241,6 +258,85 @@ func TestIntegrationSharingAndPublic(t *testing.T) {
 	}
 	if _, err := st.GetCollection(ctx, member.ID, c.ID); err == nil {
 		t.Fatal("member still has access")
+	}
+}
+
+func TestIntegrationNestedSharingAndTags(t *testing.T) {
+	st := testStore(t)
+	ctx := context.Background()
+	owner, err := st.CreateUser(ctx, "nestowner", "nest@example.com", "Nest Owner", "", 100<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	member, err := st.CreateUser(ctx, "nestmember", "nestmember@example.com", "Nest Member", "", 100<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parent, err := st.CreateCollection(ctx, owner.ID, domain.CollectionInput{Title: strptr("Parent")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	child, err := st.CreateCollection(ctx, owner.ID, domain.CollectionInput{Title: strptr("Child"), ParentID: &parent.ID, ParentSet: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, token, err := st.CreateInvite(ctx, owner.ID, parent.ID, "member", nil, false); err != nil {
+		t.Fatal(err)
+	} else if _, _, err := st.JoinByToken(ctx, member.ID, token); err != nil {
+		t.Fatal(err)
+	}
+	list, err := st.ListCollections(ctx, member.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sawParent, sawChild bool
+	for _, c := range list {
+		if c.ID == parent.ID {
+			sawParent = true
+			if !c.Access.Root || c.ParentID != nil {
+				t.Fatalf("parent share not root: %+v", c)
+			}
+		}
+		if c.ID == child.ID {
+			sawChild = true
+			if c.Access.Root || c.ParentID == nil {
+				t.Fatalf("child incorrectly treated as root: %+v", c)
+			}
+		}
+	}
+	if !sawParent || !sawChild {
+		t.Fatalf("missing shared tree: %+v", list)
+	}
+	if _, err := st.CreateRaindrop(ctx, owner.ID, domain.RaindropInput{
+		Link: strptr("https://example.com/nested"), CollectionID: &child.ID, Tags: &[]string{"sharedtag"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	tags, err := st.ListTags(ctx, member.ID, 0, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tags) != 1 || tags[0].ID != "sharedtag" {
+		t.Fatalf("member tags=%+v", tags)
+	}
+
+	direct, err := st.CreateCollection(ctx, owner.ID, domain.CollectionInput{Title: strptr("Direct"), ParentID: &parent.ID, ParentSet: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, token, err := st.CreateInvite(ctx, owner.ID, direct.ID, "viewer", nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := st.JoinByToken(ctx, member.ID, token); err != nil {
+		t.Fatal(err)
+	}
+	directResp, err := st.GetCollection(ctx, member.ID, direct.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !directResp.Access.Root || directResp.ParentID != nil || directResp.Access.Level != 3 {
+		t.Fatalf("direct child share=%+v", directResp)
 	}
 }
 
@@ -284,7 +380,7 @@ func TestIntegrationDeleteCollectionTrashesItems(t *testing.T) {
 	if count != 1 || len(trash) != 1 || trash[0].ID != item.ID {
 		t.Fatalf("trash count=%d items=%+v", count, trash)
 	}
-	tags, err := st.ListTags(ctx, u.ID, 0)
+	tags, err := st.ListTags(ctx, u.ID, 0, false)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -27,6 +27,7 @@ type Config struct {
 	AllowedOrigins   []string
 	JWTSecret        []byte
 	JWTDoneURIs      []string
+	AutoConfirmEmail bool
 	BootstrapEmail   string
 	BootstrapUser    string
 	BootstrapPass    string
@@ -71,6 +72,7 @@ func Load() (Config, error) {
 		SessionTTL:       envDuration("BOOND_SESSION_TTL", 30*24*time.Hour),
 		AllowedOrigins:   envList("BOOND_ALLOWED_ORIGINS", []string{public.Scheme + "://" + public.Host, api.Scheme + "://" + api.Host, app.Scheme + "://" + app.Host}),
 		JWTDoneURIs:      envList("BOOND_JWT_DONE_URIS", []string{app.Scheme + "://" + app.Host, public.Scheme + "://" + public.Host}),
+		AutoConfirmEmail: envBool("BOOND_AUTO_CONFIRM_EMAIL", true),
 		BootstrapEmail:   os.Getenv("BOOND_BOOTSTRAP_EMAIL"),
 		BootstrapUser:    env("BOOND_BOOTSTRAP_USER", "admin"),
 		BootstrapPass:    os.Getenv("BOOND_BOOTSTRAP_PASSWORD"),

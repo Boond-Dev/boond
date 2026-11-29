@@ -145,6 +145,9 @@ func (s *Store) CreateRaindrop(ctx context.Context, userID int64, in domain.Rain
 	if in.CollectionID != nil {
 		collectionID = *in.CollectionID
 	}
+	if collectionID == -99 {
+		return nil, domain.Validation("collectionId", "cannot create directly in Trash")
+	}
 	ownerID, err := s.resolveWriteOwner(ctx, userID, collectionID)
 	if err != nil {
 		return nil, err
@@ -172,6 +175,13 @@ func (s *Store) CreateRaindrop(ctx context.Context, userID int64, in domain.Rain
 	} else {
 		_ = s.DB.QueryRow(ctx, `SELECT coalesce(max(order_index),0)+1 FROM raindrops
 			WHERE collection_id=$1 AND deleted_at IS NULL`, collectionID).Scan(&order)
+	}
+	var initialTags []string
+	if in.Tags != nil {
+		initialTags = *in.Tags
+	}
+	if err := validateRaindropValues(title, ptrString(in.Excerpt), ptrString(in.Note), initialTags); err != nil {
+		return nil, err
 	}
 	created := time.Now().UTC()
 	if in.Created != nil && !in.Created.IsZero() {
@@ -296,14 +306,25 @@ func (s *Store) UpdateRaindrop(ctx context.Context, userID, id int64, in domain.
 		}
 		current.Collection = domain.Ref{ID: current.CollectionID}
 	}
+	effectiveTags := current.Tags
+	if in.Tags != nil {
+		effectiveTags = *in.Tags
+	}
+	if err := validateRaindropValues(current.Title, current.Excerpt, current.Note, effectiveTags); err != nil {
+		return nil, err
+	}
 	norm, _ := platform.NormalizeURL(current.Link)
 	mediaJSON, _ := json.Marshal(current.Media)
 	reminder := reminderTime(current.Reminder)
+	duplicateClause := ""
+	if in.Link != nil {
+		duplicateClause = ", duplicate_of=NULL"
+	}
 	err = s.InTx(ctx, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `UPDATE raindrops SET collection_id=$2, owner_id=$3, title=$4,
 			excerpt=$5, note=$6, link=$7, canonical_url=$8, duplicate_key=$9, domain=$10,
 			type=$11, cover=$12, media=$13::jsonb, important=$14, removed=$15,
-			order_index=$16, reminder_at=$17, updated_at=now()
+			order_index=$16, reminder_at=$17, updated_at=now()`+duplicateClause+`
 			WHERE id=$1 AND deleted_at IS NULL`,
 			id, current.CollectionID, current.User.ID, current.Title, current.Excerpt,
 			current.Note, norm.Link, norm.Link, norm.DuplicateKey, norm.Domain, current.Type,

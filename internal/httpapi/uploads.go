@@ -15,7 +15,7 @@ import (
 	"github.com/driftywinds/boond/internal/platform"
 )
 
-const maxImageBytes = 10 << 20
+const maxImageBytes = 20 << 20
 
 func (s *Server) uploadFile(w http.ResponseWriter, r *http.Request) {
 	u, ok := s.requireUser(w, r)

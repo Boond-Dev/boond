@@ -140,6 +140,11 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	if s.cfg.AutoConfirmEmail {
+		if err := s.store.SetEmailConfirmed(r.Context(), user.ID); err == nil {
+			user, _ = s.store.GetUserByID(r.Context(), user.ID)
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"result": true, "user": user})
 }
 

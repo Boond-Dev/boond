@@ -217,7 +217,7 @@ func (s *Server) raindropRoutes(r chi.Router) {
 	r.Delete("/{id}", s.deleteRaindrop)
 	r.Put("/{id}/cover", s.uploadRaindropCover)
 	r.Get("/{id}/file", s.downloadFile)
-	r.Get("/{id}/cache", s.notImplemented("web archive is not implemented yet"))
+	r.Get("/{id}/cache", s.cacheFile)
 	r.Get("/{id}/suggest", s.suggest)
 	r.Get("/{id}/highlights.txt", s.exportHighlights)
 	r.Get("/{id}/highlights.csv", s.exportHighlights)
@@ -238,10 +238,10 @@ func (s *Server) filtersRoutes(r chi.Router) {
 }
 
 func (s *Server) importRoutes(r chi.Router) {
-	r.Get("/url/parse", s.notImplemented("URL parsing is not implemented yet"))
+	r.Get("/url/parse", s.parseURL)
 	r.Get("/url/exists", s.urlExists)
 	r.Post("/url/exists", s.urlExists)
-	r.Get("/url/iframeable", s.notImplemented("iframe checks are not implemented yet"))
+	r.Get("/url/iframeable", s.iframeable)
 	r.Put("/file", s.importFile)
 	r.Post("/file", s.importFile)
 }
@@ -261,7 +261,7 @@ func (s *Server) oauthRoutes(r chi.Router) {
 	r.Put("/client/{id}/reset_secret", s.resetOAuthSecret)
 	r.Get("/client/{id}/test_token", s.oauthTestToken)
 	r.Post("/client/{id}/test_token", s.oauthTestToken)
-	r.Put("/client/{id}/icon", s.notImplementedAuth("OAuth client icons are not implemented yet"))
+	r.Put("/client/{id}/icon", s.uploadOAuthIcon)
 }
 
 func (s *Server) notImplementedAuth(message string) http.HandlerFunc {

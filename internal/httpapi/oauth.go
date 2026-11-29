@@ -205,6 +205,25 @@ func (s *Server) oauthTestToken(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"result": true, "token": token})
 }
 
+func (s *Server) uploadOAuthIcon(w http.ResponseWriter, r *http.Request) {
+	u, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
+	id := pathParam(r, "id")
+	icon, err := s.saveImage(w, r, u.ID, "oauth-icons", id, "icon")
+	if err != nil {
+		writeUploadImageError(w, err)
+		return
+	}
+	c, err := s.store.SetOAuthClientIcon(r.Context(), u.ID, id, icon)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"result": true, "item": c})
+}
+
 func (s *Server) oauthConnections(w http.ResponseWriter, r *http.Request) {
 	u, ok := s.requireUser(w, r)
 	if !ok {

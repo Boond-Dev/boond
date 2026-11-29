@@ -66,6 +66,18 @@ The full contract and reconstructed architecture live under [`docs/`](docs/READM
 5. Read [`docs/open-questions.md`](docs/open-questions.md) for decisions that still need
    evidence.
 
+## Container images
+
+A GitHub Actions workflow builds and pushes multi-arch images to GHCR:
+
+- **Manual:** Actions → “Build and Push Boond Image” → Run workflow, with a
+  comma-separated tag list such as `latest,v0.2.0`.
+- **On tag push:** pushing a tag matching `v*` publishes that tag.
+
+Images are `ghcr.io/driftywinds/boond:<tag>` for `linux/amd64` and `linux/arm64`.
+The workflow uses the `GITHUB_TOKEN`; no extra secret is required. Package visibility
+follows the repository/package settings in GitHub.
+
 ## Running locally
 
 Requires Go 1.27+ and PostgreSQL 16+. Docker is the quickest path:

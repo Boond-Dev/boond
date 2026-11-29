@@ -47,7 +47,7 @@ func (s *Store) SharingList(ctx context.Context, userID, collectionID int64) ([]
 			return nil, err
 		}
 		c.Registered = domain.NewTime(registered).UTC().Format("2006-01-02T15:04:05.000Z")
-		if viewer {
+		if viewer && c.ID != userID {
 			c.Email = ""
 			c.EmailMD5 = ""
 		}
@@ -172,8 +172,29 @@ func (s *Store) Unshare(ctx context.Context, userID, collectionID int64) error {
 		return domain.Forbidden("no access")
 	}
 	if c.Access.Level == 4 {
+		var users []int64
+		rows, err := s.DB.Query(ctx, `SELECT user_id FROM collection_shares WHERE collection_id=$1`, collectionID)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var id int64
+			if err := rows.Scan(&id); err != nil {
+				rows.Close()
+				return err
+			}
+			users = append(users, id)
+		}
+		rows.Close()
 		if _, err := s.DB.Exec(ctx, `DELETE FROM collection_shares WHERE collection_id=$1`, collectionID); err != nil {
 			return err
+		}
+		if len(users) > 0 {
+			if _, err := s.DB.Exec(ctx, `DELETE FROM group_collections WHERE collection_id=$1
+				AND group_id IN (SELECT id FROM user_groups WHERE user_id = ANY($2))`, collectionID, users); err != nil {
+				return err
+			}
+			_, _ = s.DB.Exec(ctx, `UPDATE users SET last_action=nextval('last_action_seq') WHERE id = ANY($1)`, users)
 		}
 		if _, err := s.DB.Exec(ctx, `UPDATE collection_invites SET revoked_at=now()
 			WHERE collection_id=$1 AND revoked_at IS NULL`, collectionID); err != nil {
@@ -183,6 +204,8 @@ func (s *Store) Unshare(ctx context.Context, userID, collectionID int64) error {
 		if _, err := s.DB.Exec(ctx, `DELETE FROM collection_shares WHERE collection_id=$1 AND user_id=$2`, collectionID, userID); err != nil {
 			return err
 		}
+		_, _ = s.DB.Exec(ctx, `DELETE FROM group_collections WHERE collection_id=$1
+			AND group_id IN (SELECT id FROM user_groups WHERE user_id=$2)`, collectionID, userID)
 	}
 	return s.bumpCollectionTree(ctx, collectionID)
 }

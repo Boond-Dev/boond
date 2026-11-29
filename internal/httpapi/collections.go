@@ -20,7 +20,7 @@ func (s *Server) listCollections(w http.ResponseWriter, r *http.Request) {
 	}
 	roots := make([]domain.Collection, 0, len(list))
 	for _, c := range list {
-		if c.ParentID == nil {
+		if c.Access.Root {
 			roots = append(roots, c)
 		}
 	}
@@ -52,7 +52,7 @@ func (s *Server) listChildCollections(w http.ResponseWriter, r *http.Request) {
 	}
 	children := make([]domain.Collection, 0)
 	for _, c := range list {
-		if c.ParentID != nil {
+		if !c.Access.Root {
 			children = append(children, c)
 		}
 	}
@@ -129,7 +129,7 @@ func (s *Server) deleteCollection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if id == -99 {
-		if err := s.store.EmptyTrash(r.Context(), u.ID); err != nil {
+		if err := s.emptyTrash(r, u.ID); err != nil {
 			s.fail(w, r, err)
 			return
 		}
@@ -190,7 +190,7 @@ func (s *Server) deleteCollections(w http.ResponseWriter, r *http.Request) {
 	count := 0
 	for _, id := range body.IDs {
 		if id == -99 {
-			if err := s.store.EmptyTrash(r.Context(), u.ID); err == nil {
+			if err := s.emptyTrash(r, u.ID); err == nil {
 				count++
 			}
 			continue
@@ -237,6 +237,23 @@ func (s *Server) collectionLastAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"result": true, "lastAction": last, "version": version})
+}
+
+func (s *Server) emptyTrash(r *http.Request, userID int64) error {
+	files, err := s.store.TrashFiles(r.Context(), userID)
+	if err != nil {
+		return err
+	}
+	if err := s.store.EmptyTrash(r.Context(), userID); err != nil {
+		return err
+	}
+	for _, f := range files {
+		if s.blobs != nil && f.Key != "" {
+			_ = s.blobs.Delete(f.Key)
+		}
+		_ = s.store.AddFileUsage(r.Context(), userID, -f.Size)
+	}
+	return nil
 }
 
 func (s *Server) covers(w http.ResponseWriter, r *http.Request) {

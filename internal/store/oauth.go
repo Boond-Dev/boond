@@ -115,6 +115,18 @@ func (s *Store) UpdateOAuthClient(ctx context.Context, ownerID int64, id, name, 
 	return s.OAuthClientByID(ctx, id)
 }
 
+func (s *Store) SetOAuthClientIcon(ctx context.Context, ownerID int64, id, icon string) (*domain.OAuthClient, error) {
+	tag, err := s.DB.Exec(ctx, `UPDATE oauth_clients SET icon=$3, updated_at=now()
+		WHERE id=$1 AND owner_id=$2`, id, ownerID, icon)
+	if err != nil {
+		return nil, err
+	}
+	if tag.RowsAffected() == 0 {
+		return nil, domain.NotFound("client not found")
+	}
+	return s.OAuthClientByID(ctx, id)
+}
+
 func (s *Store) DeleteOAuthClient(ctx context.Context, ownerID int64, id string) error {
 	tag, err := s.DB.Exec(ctx, `DELETE FROM oauth_clients WHERE id=$1 AND owner_id=$2`, id, ownerID)
 	if err != nil {

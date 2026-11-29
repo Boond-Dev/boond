@@ -22,7 +22,8 @@ func (s *Server) listTags(w http.ResponseWriter, r *http.Request) {
 		}
 		collectionID = id
 	}
-	items, err := s.store.ListTags(r.Context(), u.ID, collectionID)
+	nested := r.URL.Query().Get("nested") == "true" || r.URL.Query().Get("nested") == "1"
+	items, err := s.store.ListTags(r.Context(), u.ID, collectionID, nested)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -124,7 +125,8 @@ func (s *Server) filters(w http.ResponseWriter, r *http.Request) {
 		}
 		collectionID = id
 	}
-	f, err := s.store.Filters(r.Context(), u.ID, collectionID, r.URL.Query().Get("search"))
+	nested := r.URL.Query().Get("nested") == "true" || r.URL.Query().Get("nested") == "1"
+	f, err := s.store.Filters(r.Context(), u.ID, collectionID, r.URL.Query().Get("search"), nested)
 	if err != nil {
 		s.fail(w, r, err)
 		return

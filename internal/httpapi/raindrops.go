@@ -1,11 +1,14 @@
 package httpapi
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"html"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/driftywinds/boond/internal/domain"
 	"github.com/driftywinds/boond/internal/platform"
@@ -62,7 +65,13 @@ func (s *Server) listRaindrops(w http.ResponseWriter, r *http.Request) {
 	page, _ := strconv.Atoi(q.Get("page"))
 	perpage, _ := strconv.Atoi(q.Get("perpage"))
 	nested := q.Get("nested") == "true" || q.Get("nested") == "1"
-	items, count, err := s.store.ListRaindrops(r.Context(), u.ID, collectionID, q.Get("search"), q.Get("sort"), page, perpage, nested)
+	var items []*domain.Raindrop
+	var count int
+	if rawIDs := q.Get("ids"); rawIDs != "" {
+		items, count, err = s.listSelectedRaindrops(r, u.ID, collectionID, rawIDs, page, perpage)
+	} else {
+		items, count, err = s.store.ListRaindrops(r.Context(), u.ID, collectionID, q.Get("search"), q.Get("sort"), page, perpage, nested)
+	}
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -145,9 +154,14 @@ func (s *Server) deleteRaindrop(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	item, _ := s.store.GetRaindrop(r.Context(), u.ID, id)
 	if err := s.store.DeleteRaindrop(r.Context(), u.ID, id); err != nil {
 		s.fail(w, r, err)
 		return
+	}
+	if item != nil && item.CollectionID == -99 && item.File != nil && item.File.Key != "" && s.blobs != nil {
+		_ = s.blobs.Delete(item.File.Key)
+		_ = s.store.AddFileUsage(r.Context(), u.ID, -item.File.Size)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"result": true})
 }
@@ -232,6 +246,13 @@ func (s *Server) raindropsLinks(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	sum := sha256.Sum256([]byte(body))
+	etag := `"` + hex.EncodeToString(sum[:16]) + `"`
+	w.Header().Set("ETag", etag)
+	if strings.Contains(r.Header.Get("If-None-Match"), etag) {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("Cache-Control", "private, no-store")
 	_, _ = w.Write([]byte(body))
@@ -291,6 +312,57 @@ func (s *Server) preview(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; img-src * data:; style-src 'unsafe-inline'; frame-ancestors 'self'")
 	_, _ = fmt.Fprintf(w, `<!doctype html><meta charset="utf-8"><title>%s</title><article style="max-width:48rem;margin:2rem auto;font-family:system-ui"><h1>%s</h1><p>%s</p><a href="%s" rel="noopener">Open original</a></article>`,
 		html.EscapeString(item.Title), html.EscapeString(item.Title), html.EscapeString(item.Excerpt), html.EscapeString(item.Link))
+}
+
+func (s *Server) listSelectedRaindrops(r *http.Request, userID, collectionID int64, raw string, page, perpage int) ([]*domain.Raindrop, int, error) {
+	if perpage <= 0 {
+		perpage = 25
+	}
+	if perpage > 50 {
+		perpage = 50
+	}
+	if page < 0 {
+		page = 0
+	}
+	var out []*domain.Raindrop
+	for _, part := range strings.Split(raw, ",") {
+		id, err := strconv.ParseInt(strings.TrimSpace(part), 10, 64)
+		if err != nil || id <= 0 {
+			continue
+		}
+		item, err := s.store.GetRaindrop(r.Context(), userID, id)
+		if err != nil {
+			continue
+		}
+		switch collectionID {
+		case 0:
+			if item.CollectionID == -99 {
+				continue
+			}
+		case -1, -99:
+			if item.CollectionID != collectionID || item.User.ID != userID {
+				continue
+			}
+		default:
+			if item.CollectionID != collectionID {
+				continue
+			}
+		}
+		out = append(out, item)
+		if len(out) >= 1000 {
+			break
+		}
+	}
+	total := len(out)
+	start := page * perpage
+	if start > total {
+		start = total
+	}
+	end := start + perpage
+	if end > total {
+		end = total
+	}
+	return out[start:end], total, nil
 }
 
 func (s *Server) urlExists(w http.ResponseWriter, r *http.Request) {

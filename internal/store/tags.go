@@ -10,20 +10,20 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func (s *Store) ListTags(ctx context.Context, userID, collectionID int64) ([]domain.TagCount, error) {
-	ids, err := s.tagScopeIDs(ctx, userID, collectionID)
+func (s *Store) ListTags(ctx context.Context, userID, collectionID int64, nested bool) ([]domain.TagCount, error) {
+	ids, err := s.tagScopeIDs(ctx, userID, collectionID, nested)
 	if err != nil {
 		return nil, err
 	}
 	if len(ids) == 0 {
 		return []domain.TagCount{}, nil
 	}
-	rows, err := s.DB.Query(ctx, `SELECT t.name::text, count(DISTINCT r.id)
+	rows, err := s.DB.Query(ctx, `SELECT min(t.name::text), count(DISTINCT r.id)
 		FROM tags t JOIN raindrop_tags rt ON rt.tag_id=t.id
 		JOIN raindrops r ON r.id=rt.raindrop_id
-		WHERE t.owner_id=$1 AND r.deleted_at IS NULL AND r.collection_id <> -99
+		WHERE r.deleted_at IS NULL AND r.collection_id <> -99
 		  AND (r.collection_id = ANY($2) OR (r.collection_id = -1 AND r.owner_id = $1))
-		GROUP BY t.id, t.name ORDER BY count(DISTINCT r.id) DESC, lower(t.name)`, userID, ids)
+		GROUP BY lower(t.name) ORDER BY count(DISTINCT r.id) DESC, lower(min(t.name::text))`, userID, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -39,7 +39,7 @@ func (s *Store) ListTags(ctx context.Context, userID, collectionID int64) ([]dom
 	return out, rows.Err()
 }
 
-func (s *Store) tagScopeIDs(ctx context.Context, userID, collectionID int64) ([]int64, error) {
+func (s *Store) tagScopeIDs(ctx context.Context, userID, collectionID int64, nested bool) ([]int64, error) {
 	switch collectionID {
 	case 0:
 		return s.AccessibleCollectionIDs(ctx, userID)
@@ -54,6 +54,9 @@ func (s *Store) tagScopeIDs(ctx context.Context, userID, collectionID int64) ([]
 		}
 		if !containsID(ids, collectionID) {
 			return nil, domain.NotFound("collection not found")
+		}
+		if nested {
+			return s.descendantIDs(ctx, collectionID), nil
 		}
 		return []int64{collectionID}, nil
 	}
@@ -165,7 +168,7 @@ func (s *Store) recountTagsTx(ctx context.Context, tx pgx.Tx, ownerID int64) err
 	return err
 }
 
-func (s *Store) Filters(ctx context.Context, userID, collectionID int64, search string) (domain.Filters, error) {
+func (s *Store) Filters(ctx context.Context, userID, collectionID int64, search string, nested bool) (domain.Filters, error) {
 	f := domain.Filters{Result: true, Tags: []domain.TagCount{}, Types: []domain.TagCount{}, Created: []domain.TagCount{}}
 	ids, err := s.AccessibleCollectionIDs(ctx, userID)
 	if err != nil {
@@ -193,7 +196,11 @@ func (s *Store) Filters(ctx context.Context, userID, collectionID int64, search 
 		if !containsID(ids, collectionID) {
 			return f, domain.NotFound("collection not found")
 		}
-		where += " AND r.collection_id = " + add(collectionID)
+		scope := []int64{collectionID}
+		if nested {
+			scope = s.descendantIDs(ctx, collectionID)
+		}
+		where += " AND r.collection_id = ANY(" + add(scope) + ")"
 	}
 	if search != "" {
 		clause, sargs, err := buildSearch(search)
@@ -225,7 +232,7 @@ func (s *Store) Filters(ctx context.Context, userID, collectionID int64, search 
 	f.Note = domain.Count{Count: note}
 	f.Highlights = domain.Count{Count: highlights}
 	f.Reminder = domain.Count{Count: reminder}
-	tags, err := s.ListTags(ctx, userID, collectionID)
+	tags, err := s.ListTags(ctx, userID, collectionID, nested)
 	if err != nil {
 		return f, err
 	}

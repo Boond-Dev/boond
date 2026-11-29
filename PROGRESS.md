@@ -34,6 +34,24 @@ specification effort. Update it before each commit. Newest entries go at the top
 
 ## Log
 
+### 2026-11-29 — Core collaboration hardening and container workflow
+
+- Fixed shared-collection roots: a collection shared directly is now a root for the
+  collaborator even when it has an owner-side parent; descendants stay non-root.
+- Allowed members with write access to edit collection metadata (but not move or
+  publish), and moved the DB update off owner-only filtering.
+- Fixed tags in shared collections by scoping tags to accessible raindrops instead of
+  the caller's tag owner; added nested tag/filter scopes.
+- Preserved a viewer's own email in sharing lists while hiding other collaborators.
+- Cleared collaborator group entries on unshare/removal.
+- Added email auto-confirm for self-hosted signups (configurable), collection
+  color/cover/title validation, public-publish email verification, raindrop field
+  validation, `ids` selection for list queries, ETag/304 for the link cache, and
+  blob/quota cleanup on permanent delete and empty-trash.
+- Added `.github/workflows/build-push.yml`: manual dispatch with arbitrary tags and
+  `v*` tag pushes, multi-arch GHCR builds, pinned actions, provenance/SBOM.
+- Dockerfile now cross-compiles `linux/amd64` and `linux/arm64`.
+
 ### 2026-11-29 — TFA, JWT handoff, highlights, recent searches, merge
 
 - Added TOTP setup/enable/disable with sealed secrets, recovery codes, signed

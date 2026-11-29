@@ -121,6 +121,10 @@ func (s *Store) ListCollections(ctx context.Context, userID int64) ([]domain.Col
 		c := &list[i]
 		c.Access = s.accessFor(c, userID, shares, parents, byID)
 		c.Author = c.Access.Level == 4
+		if c.Access.Root && !c.Author {
+			c.Parent = nil
+			c.ParentID = nil
+		}
 		if c.Access.Level > 0 && c.Access.Level < 4 {
 			c.Collaborators = collaboratorRef(c.ID)
 		}
@@ -147,6 +151,10 @@ func (s *Store) GetCollection(ctx context.Context, userID, id int64) (*domain.Co
 	byID := map[int64]*domain.Collection{id: c}
 	c.Access = s.accessFor(c, userID, shares, parents, byID)
 	c.Author = c.Access.Level == 4
+	if c.Access.Root && !c.Author {
+		c.Parent = nil
+		c.ParentID = nil
+	}
 	if c.Access.Level > 0 && c.Access.Level < 4 {
 		c.Collaborators = collaboratorRef(c.ID)
 	}
@@ -154,10 +162,11 @@ func (s *Store) GetCollection(ctx context.Context, userID, id int64) (*domain.Co
 }
 
 func (s *Store) accessFor(c *domain.Collection, userID int64, shares map[int64]string, parents map[int64]int64, byID map[int64]*domain.Collection) domain.Access {
-	root := c.Parent == nil
 	level := 0
+	root := false
 	if c.User.ID == userID {
 		level = 4
+		root = c.Parent == nil
 	} else {
 		cur := c.ID
 		for cur != 0 {
@@ -168,14 +177,20 @@ func (s *Store) accessFor(c *domain.Collection, userID int64, shares map[int64]s
 				if role == "viewer" && level < 2 {
 					level = 2
 				}
+				// The collection where the caller's share is attached is their root.
+				if cur == c.ID && level >= 2 {
+					root = true
+				}
 			}
-			cur = parents[cur]
-			if cur == c.ID {
+			next := parents[cur]
+			if next == cur {
 				break
 			}
+			cur = next
 		}
 		if level == 0 && c.Public {
 			level = 1
+			root = c.Parent == nil
 		}
 	}
 	return domain.Access{For: userID, Level: level, Root: root, Draggable: level == 4}
@@ -188,6 +203,9 @@ func (s *Store) CreateCollection(ctx context.Context, ownerID int64, in domain.C
 	}
 	if title == "" {
 		return nil, domain.Validation("title", "title is required")
+	}
+	if len([]rune(title)) > 1000 {
+		return nil, domain.Validation("title", "title is too long")
 	}
 	view := "list"
 	if in.View != nil {
@@ -226,11 +244,26 @@ func (s *Store) CreateCollection(ctx context.Context, ownerID int64, in domain.C
 	if in.Color != nil && *in.Color != "" {
 		color = *in.Color
 	}
+	if !validColor(color) {
+		return nil, domain.Validation("color", "invalid color")
+	}
+	if len(cover) > 1 {
+		return nil, domain.Validation("cover", "at most one cover")
+	}
 	desc := ""
 	if in.Description != nil {
 		desc = *in.Description
 	}
 	public := in.Public != nil && *in.Public
+	if public {
+		var confirmed bool
+		if err := s.DB.QueryRow(ctx, `SELECT email_confirmed FROM users WHERE id=$1`, ownerID).Scan(&confirmed); err != nil {
+			return nil, err
+		}
+		if !confirmed {
+			return nil, domain.NewError(422, "email_unverified", "email must be confirmed before publishing")
+		}
+	}
 	baseSlug := platform.Slugify(title)
 	slug := baseSlug
 	for i := 2; ; i++ {
@@ -281,13 +314,23 @@ func (s *Store) UpdateCollection(ctx context.Context, userID, id int64, in domai
 	if err != nil {
 		return nil, err
 	}
-	if c.Access.Level != 4 {
-		return nil, domain.Forbidden("only the owner can edit this collection")
+	if c.Access.Level < 3 {
+		return nil, domain.Forbidden("no write access to this collection")
+	}
+	owner := c.Access.Level == 4
+	if in.ParentSet && !owner {
+		return nil, domain.Forbidden("only the owner can move this collection")
+	}
+	if in.Public != nil && !owner {
+		return nil, domain.Forbidden("only the owner can change public access")
 	}
 	if in.Title != nil {
 		title := strings.TrimSpace(*in.Title)
 		if title == "" {
 			return nil, domain.Validation("title", "title cannot be empty")
+		}
+		if len([]rune(title)) > 1000 {
+			return nil, domain.Validation("title", "title is too long")
 		}
 		c.Title = title
 	}
@@ -301,15 +344,30 @@ func (s *Store) UpdateCollection(ctx context.Context, userID, id int64, in domai
 		c.View = *in.View
 	}
 	if in.Public != nil {
+		if *in.Public && !c.Public {
+			var confirmed bool
+			if err := s.DB.QueryRow(ctx, `SELECT email_confirmed FROM users WHERE id=$1`, c.User.ID).Scan(&confirmed); err != nil {
+				return nil, err
+			}
+			if !confirmed {
+				return nil, domain.NewError(422, "email_unverified", "email must be confirmed before publishing")
+			}
+		}
 		c.Public = *in.Public
 	}
 	if in.Expanded != nil {
 		c.Expanded = *in.Expanded
 	}
 	if in.Color != nil {
+		if !validColor(*in.Color) {
+			return nil, domain.Validation("color", "invalid color")
+		}
 		c.Color = *in.Color
 	}
 	if in.Cover != nil {
+		if len(*in.Cover) > 1 {
+			return nil, domain.Validation("cover", "at most one cover")
+		}
 		c.Cover = *in.Cover
 	}
 	if in.Sort != nil {
@@ -335,18 +393,18 @@ func (s *Store) UpdateCollection(ctx context.Context, userID, id int64, in domai
 		}
 	}
 	cover, _ := json.Marshal(c.Cover)
-	cmd, err := s.DB.Exec(ctx, `UPDATE collections SET title=$3, description=$4, public=$5,
-		expanded=$6, view=$7, sort=$8, color=$9, cover=$10::jsonb, parent_id=$11,
+	cmd, err := s.DB.Exec(ctx, `UPDATE collections SET title=$2, description=$3, public=$4,
+		expanded=$5, view=$6, sort=$7, color=$8, cover=$9::jsonb, parent_id=$10,
 		updated_at=now(), version=version+1, last_action=nextval('last_action_seq')
-		WHERE id=$1 AND owner_id=$2`,
-		id, userID, c.Title, c.Description, c.Public, c.Expanded, c.View, c.Sort, c.Color, string(cover), parent)
+		WHERE id=$1`,
+		id, c.Title, c.Description, c.Public, c.Expanded, c.View, c.Sort, c.Color, string(cover), parent)
 	if err != nil {
 		return nil, err
 	}
 	if cmd.RowsAffected() == 0 {
 		return nil, domain.NotFound("collection not found")
 	}
-	if parent == nil {
+	if owner && parent == nil {
 		_ = s.appendToFirstGroup(ctx, userID, id)
 	}
 	return s.GetCollection(ctx, userID, id)
@@ -524,6 +582,18 @@ func (s *Store) appendCollectionToGroups(ctx context.Context, userID, collection
 
 func validView(v string) bool {
 	return v == "list" || v == "simple" || v == "grid" || v == "masonry"
+}
+
+func validColor(v string) bool {
+	if len(v) != 7 || v[0] != '#' {
+		return false
+	}
+	for _, r := range v[1:] {
+		if !((r >= '0' && r <= '9') || (r >= 'a' && r <= 'f') || (r >= 'A' && r <= 'F')) {
+			return false
+		}
+	}
+	return true
 }
 
 func containsID(ids []int64, id int64) bool {

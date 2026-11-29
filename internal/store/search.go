@@ -263,6 +263,27 @@ func reminderTime(r *domain.Reminder) any {
 	return r.Date.Time
 }
 
+func validateRaindropValues(title, excerpt, note string, tags []string) error {
+	if len([]rune(title)) > 1000 {
+		return domain.Validation("title", "title is too long")
+	}
+	if len([]rune(excerpt)) > 10000 {
+		return domain.Validation("excerpt", "excerpt is too long")
+	}
+	if len([]rune(note)) > 10000 {
+		return domain.Validation("note", "note is too long")
+	}
+	if len(tags) > 100 {
+		return domain.Validation("tags", "too many tags")
+	}
+	for _, t := range tags {
+		if len([]rune(t)) > 100 {
+			return domain.Validation("tags", "tag is too long")
+		}
+	}
+	return nil
+}
+
 func validRaindropType(t string) bool {
 	switch t {
 	case "link", "article", "image", "video", "document", "audio", "book":
