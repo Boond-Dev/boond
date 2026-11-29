@@ -3,9 +3,13 @@
 #   cp .env.example .env      # once; Windows: Copy-Item .env.example .env
 #   docker compose up -d --build
 #
+# The API is built locally; the web UI uses the published boond-site image.
+# The web service is published on http://localhost:3000 by default.
+#
 # `.env` is written for host-run binaries (DB at localhost:5432); the boond and
 # migrate services override BOOND_DATABASE_URL so they reach the `postgres`
-# service by name. Only postgres publishes 5432, for `make run` / `make migrate`.
+# service by name. Postgres publishes 5432 for `make run` / `make migrate`;
+# Boond publishes 8080 and the web client publishes 3000.
 
 name: boond
 
@@ -71,6 +75,31 @@ services:
     # No container healthcheck yet: the distroless image ships no shell or curl.
     # It will use `boond healthcheck --url=http://127.0.0.1:8080/healthz` once
     # that subcommand exists.
+
+  # Published web client. It reads these connection values at container start
+  # and writes /config.js, so no image rebuild is needed to point it at another
+  # API origin.
+  boond-site:
+    image: ghcr.io/driftywinds/boond-site:${BOOND_SITE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      BOOND_API_URL: ${BOOND_API_URL:-http://localhost:8080}
+      BOOND_APP_URL: ${BOOND_APP_URL:-http://localhost:3000}
+      BOOND_PUBLIC_PAGE_BASE: ${BOOND_PUBLIC_PAGE_BASE:-http://localhost:8080}
+      BOOND_APP_HOST: ${BOOND_APP_HOST:-localhost}
+    ports:
+      - "${BOOND_SITE_PORT:-3000}:80"
+    depends_on:
+      - boond
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/ >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    stop_grace_period: 10s
 
   # One-shot migration service. `boond serve` migrates on boot while
   # BOOND_MIGRATE_ON_START=true (the default), so this is opt-in:

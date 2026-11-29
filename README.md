@@ -83,7 +83,7 @@ follows the repository/package settings in GitHub.
 The web client has a separate workflow, **“Build and Push Boond Web Image”**, which
 publishes `ghcr.io/driftywinds/boond-site:<tag>` on manual dispatch or a `web-v*` tag.
 See [`web/README.md`](web/README.md#separate-app-and-api-origins) for the
-`boond-site.003274.xyz` deployment and required server environment changes.
+`app.example.com` deployment and required server environment changes.
 
 ## Running locally
 
@@ -91,10 +91,12 @@ Requires Go 1.27+ and PostgreSQL 16+. Docker is the quickest path:
 
 ```sh
 cp .env.example .env
-docker compose pull
-docker compose up -d
+docker compose up -d --build
 curl http://localhost:8080/healthz
 ```
+
+The web UI is served at <http://localhost:3000>. The API is at
+<http://localhost:8080>, and the default `.env.example` points both at each other.
 
 Without Docker, point `BOOND_DATABASE_URL` at any PostgreSQL 16+ database and run:
 

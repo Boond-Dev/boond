@@ -1,4 +1,4 @@
-boond.003274.xyz {
+boond.example.com {
 	@boond path /v1/* /rest/v1/* /media/* /p/* /healthz /readyz /robots.txt /sitemap.xml
 	handle @boond {
 		reverse_proxy 127.0.0.1:4000

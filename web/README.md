@@ -15,8 +15,9 @@ The UI, layout, routes, and components are untouched. The patch changes only:
 
 ## Prebuilt bundle
 
-`web/build/` is ready to serve. It is built with the Boond host in the CSP and
-uses `config.js` for the API URL.
+`web/build/` is ready to serve. It uses a self-only CSP and `config.js` for the
+API URL. Set `BOOND_CSP_HOSTS` only if you intentionally serve scripts from
+another origin.
 
 Edit `web/build/config.js` after deploying:
 
@@ -32,8 +33,8 @@ window.BOOND_CONFIG = {
 For the current deployment, same-origin works:
 
 ```text
-https://boond.003274.xyz/       -> static app
-https://boond.003274.xyz/v1/    -> Boond API
+https://boond.example.com/       -> static app
+https://boond.example.com/v1/    -> Boond API
 ```
 
 Then no API URL is needed in `config.js`.
@@ -41,7 +42,7 @@ Then no API URL is needed in `config.js`.
 ## Caddy
 
 ```caddyfile
-boond.003274.xyz {
+boond.example.com {
     @boond path /v1/* /rest/v1/* /media/* /p/* /healthz /readyz /robots.txt /sitemap.xml
     handle @boond {
         reverse_proxy 127.0.0.1:4000
@@ -78,9 +79,9 @@ Build environment:
 
 ```sh
 export BOOND_SELFHOST=true
-export BOOND_CSP_HOSTS=https://boond.003274.xyz
+export BOOND_CSP_HOSTS=https://boond.example.com
 # Optional if you want to bake a specific API host instead of using config.js:
-# export BOOND_API_URL=https://boond.003274.xyz
+# export BOOND_API_URL=https://boond.example.com
 ```
 
 Result:
@@ -100,8 +101,8 @@ PowerShell equivalent:
 ## Separate app and API origins
 
 This is the setup for a frontend domain such as
-`https://boond-site.003274.xyz` with the API at
-`https://boond.003274.xyz`.
+`https://app.example.com` with the API at
+`https://boond.example.com`.
 
 ### Build and run the web container
 
@@ -126,10 +127,10 @@ Or run the image directly:
 
 ```sh
 docker run --rm -p 3000:80 \
-  -e BOOND_API_URL=https://boond.003274.xyz \
-  -e BOOND_APP_URL=https://boond-site.003274.xyz \
-  -e BOOND_PUBLIC_PAGE_BASE=https://boond.003274.xyz \
-  -e BOOND_APP_HOST=boond-site.003274.xyz \
+  -e BOOND_API_URL=https://boond.example.com \
+  -e BOOND_APP_URL=https://app.example.com \
+  -e BOOND_PUBLIC_PAGE_BASE=https://boond.example.com \
+  -e BOOND_APP_HOST=app.example.com \
   ghcr.io/driftywinds/boond-site:latest
 ```
 
@@ -149,24 +150,24 @@ ghcr.io/driftywinds/boond-site:latest
 ghcr.io/driftywinds/boond-site:web-v0.1.0
 ```
 
-Point Charon at the container port `80` for `boond-site.003274.xyz`.
+Point Charon at the container port `80` for `app.example.com`.
 
 ### Server `.env` changes
 
 On the Boond server, add or change:
 
 ```dotenv
-BOOND_PUBLIC_URL=https://boond.003274.xyz
-BOOND_API_URL=https://boond.003274.xyz
-BOOND_APP_URL=https://boond-site.003274.xyz
-BOOND_MEDIA_URL=https://boond.003274.xyz/media
-BOOND_PUBLIC_PAGE_DOMAIN=boond.003274.xyz
+BOOND_PUBLIC_URL=https://boond.example.com
+BOOND_API_URL=https://boond.example.com
+BOOND_APP_URL=https://app.example.com
+BOOND_MEDIA_URL=https://boond.example.com/media
+BOOND_PUBLIC_PAGE_DOMAIN=boond.example.com
 
 # The browser origin that calls the API.
-BOOND_ALLOWED_ORIGINS=https://boond-site.003274.xyz
+BOOND_ALLOWED_ORIGINS=https://app.example.com
 
-# Both hosts are subdomains of 003274.xyz, so a parent-domain cookie is same-site.
-BOOND_COOKIE_DOMAIN=.003274.xyz
+# Both hosts are subdomains of example.com, so a parent-domain cookie is same-site.
+BOOND_COOKIE_DOMAIN=.example.com
 BOOND_SECURE_COOKIES=true
 ```
 
@@ -186,17 +187,17 @@ an explicit cookie/CSRF design, not just CORS.
 ### Verify
 
 ```sh
-curl -i -X OPTIONS https://boond.003274.xyz/v1/auth/email/login \
-  -H 'Origin: https://boond-site.003274.xyz' \
+curl -i -X OPTIONS https://boond.example.com/v1/auth/email/login \
+  -H 'Origin: https://app.example.com' \
   -H 'Access-Control-Request-Method: POST'
 
-curl -I https://boond-site.003274.xyz/
+curl -I https://app.example.com/
 ```
 
 The first should return `204` with:
 
 ```text
-Access-Control-Allow-Origin: https://boond-site.003274.xyz
+Access-Control-Allow-Origin: https://app.example.com
 Access-Control-Allow-Credentials: true
 ```
 
@@ -208,10 +209,10 @@ The container entrypoint generates:
 
 ```js
 window.BOOND_CONFIG = {
-  apiUrl: "https://boond.003274.xyz",
-  appUrl: "https://boond-site.003274.xyz",
-  publicPageBase: "https://boond.003274.xyz",
-  appHost: "boond-site.003274.xyz"
+  apiUrl: "https://boond.example.com",
+  appUrl: "https://app.example.com",
+  publicPageBase: "https://boond.example.com",
+  appHost: "app.example.com"
 };
 ```
 

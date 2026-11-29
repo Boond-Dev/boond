@@ -55,7 +55,7 @@ specification effort. Update it before each commit. Newest entries go at the top
   UI/routes are untouched; only API/app/public URLs, redirect hosts, CSP/preconnect
   hosts, telemetry, and a runtime `/config.js` are changed.
 - Added same-origin Caddy example and source-override scripts for rebuilding.
-- Live server at `https://boond.003274.xyz` responds `200` on `/healthz` and `/readyz`;
+- Live server at `https://boond.example.com` responds `200` on `/healthz` and `/readyz`;
   unauthenticated `/v1/user` returns `401`.
 - Live smoke test succeeded for signup, login, collection create, raindrop create,
   list, tags, public toggle, and public page render. The temporary account was removed;
