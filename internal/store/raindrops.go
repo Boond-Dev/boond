@@ -298,6 +298,23 @@ func (s *Store) loadRaindropHighlights(ctx context.Context, r *domain.Raindrop) 
 }
 
 func (s *Store) setTagsTx(ctx context.Context, tx pgx.Tx, ownerID, raindropID int64, tags []string) error {
+	oldRows, err := tx.Query(ctx, `SELECT tag_id FROM raindrop_tags WHERE raindrop_id=$1`, raindropID)
+	if err != nil {
+		return err
+	}
+	var affected []int64
+	for oldRows.Next() {
+		var id int64
+		if err := oldRows.Scan(&id); err != nil {
+			oldRows.Close()
+			return err
+		}
+		affected = append(affected, id)
+	}
+	oldRows.Close()
+	if err := oldRows.Err(); err != nil {
+		return err
+	}
 	if _, err := tx.Exec(ctx, `DELETE FROM raindrop_tags WHERE raindrop_id=$1`, raindropID); err != nil {
 		return err
 	}
@@ -315,15 +332,19 @@ func (s *Store) setTagsTx(ctx context.Context, tx pgx.Tx, ownerID, raindropID in
 			RETURNING id`, ownerID, name, name).Scan(&tagID); err != nil {
 			return err
 		}
+		affected = append(affected, tagID)
 		if _, err := tx.Exec(ctx, `INSERT INTO raindrop_tags (raindrop_id, tag_id) VALUES ($1,$2)
 			ON CONFLICT DO NOTHING`, raindropID, tagID); err != nil {
 			return err
 		}
 	}
-	_, err := tx.Exec(ctx, `UPDATE tags SET count=(SELECT count(*) FROM raindrop_tags rt
+	if len(affected) == 0 {
+		return nil
+	}
+	_, err = tx.Exec(ctx, `UPDATE tags SET count=(SELECT count(*) FROM raindrop_tags rt
 		JOIN raindrops r ON r.id=rt.raindrop_id
 		WHERE rt.tag_id=tags.id AND r.deleted_at IS NULL AND r.collection_id <> -99)
-		WHERE owner_id=$1`, ownerID)
+		WHERE id = ANY($1)`, affected)
 	return err
 }
 

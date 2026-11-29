@@ -172,6 +172,27 @@ func TestIntegrationCoreFlow(t *testing.T) {
 	}
 }
 
+func TestIntegrationConcurrentGroupSave(t *testing.T) {
+	st := testStore(t)
+	ctx := context.Background()
+	u, err := st.CreateUser(ctx, "groupsave", "groupsave@example.com", "Groups", "", 100<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	groups := []domain.Group{{ID: "g1", Title: "First"}, {ID: "g2", Title: "Second"}}
+	errs := make(chan error, 8)
+	for i := 0; i < 8; i++ {
+		go func() {
+			errs <- st.ReplaceGroups(ctx, u.ID, groups)
+		}()
+	}
+	for i := 0; i < 8; i++ {
+		if err := <-errs; err != nil {
+			t.Fatalf("concurrent group save: %v", err)
+		}
+	}
+}
+
 func TestIntegrationReminderSweep(t *testing.T) {
 	st := testStore(t)
 	ctx := context.Background()

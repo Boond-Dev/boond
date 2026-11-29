@@ -91,7 +91,7 @@ func (s *Store) prepareRaindrop(ctx context.Context, userID int64, in domain.Rai
 	return p, nil
 }
 
-func (s *Store) insertRaindropTx(ctx context.Context, tx pgx.Tx, userID int64, p *preparedRaindrop) (int64, error) {
+func (s *Store) insertRaindropTx(ctx context.Context, tx pgx.Tx, userID int64, p *preparedRaindrop, batch bool) (int64, error) {
 	order := p.order
 	if !p.explicitOrder {
 		_ = tx.QueryRow(ctx, `SELECT coalesce(max(order_index),0)+1 FROM raindrops
@@ -126,15 +126,17 @@ func (s *Store) insertRaindropTx(ctx context.Context, tx pgx.Tx, userID int64, p
 			return 0, err
 		}
 	}
-	if p.collectionID > 0 {
-		if _, err := tx.Exec(ctx, `UPDATE collections SET count=(SELECT count(*) FROM raindrops
-			WHERE collection_id=$1 AND deleted_at IS NULL), updated_at=now(),
-			version=version+1, last_action=nextval('last_action_seq') WHERE id=$1`, p.collectionID); err != nil {
+	if !batch {
+		if p.collectionID > 0 {
+			if _, err := tx.Exec(ctx, `UPDATE collections SET count=(SELECT count(*) FROM raindrops
+				WHERE collection_id=$1 AND deleted_at IS NULL), updated_at=now(),
+				version=version+1, last_action=nextval('last_action_seq') WHERE id=$1`, p.collectionID); err != nil {
+				return 0, err
+			}
+		}
+		if _, err := tx.Exec(ctx, `UPDATE users SET last_action=nextval('last_action_seq'), updated_at=now() WHERE id=$1`, userID); err != nil {
 			return 0, err
 		}
-	}
-	if _, err := tx.Exec(ctx, `UPDATE users SET last_action=nextval('last_action_seq'), updated_at=now() WHERE id=$1`, userID); err != nil {
-		return 0, err
 	}
 	return id, nil
 }
@@ -158,7 +160,7 @@ func (s *Store) CreateRaindrop(ctx context.Context, userID int64, in domain.Rain
 	var id int64
 	err = s.InTx(ctx, func(tx pgx.Tx) error {
 		var err error
-		id, err = s.insertRaindropTx(ctx, tx, userID, p)
+		id, err = s.insertRaindropTx(ctx, tx, userID, p, false)
 		return err
 	})
 	if err != nil {
@@ -181,14 +183,26 @@ func (s *Store) CreateRaindrops(ctx context.Context, userID int64, ins []domain.
 	}
 	ids := make([]int64, 0, len(prepared))
 	err := s.InTx(ctx, func(tx pgx.Tx) error {
+		collections := map[int64]bool{}
 		for _, p := range prepared {
-			id, err := s.insertRaindropTx(ctx, tx, userID, p)
+			id, err := s.insertRaindropTx(ctx, tx, userID, p, true)
 			if err != nil {
 				return err
 			}
 			ids = append(ids, id)
+			if p.collectionID > 0 {
+				collections[p.collectionID] = true
+			}
 		}
-		return nil
+		for cid := range collections {
+			if _, err := tx.Exec(ctx, `UPDATE collections SET count=(SELECT count(*) FROM raindrops
+				WHERE collection_id=$1 AND deleted_at IS NULL), updated_at=now(),
+				version=version+1, last_action=nextval('last_action_seq') WHERE id=$1`, cid); err != nil {
+				return err
+			}
+		}
+		_, err := tx.Exec(ctx, `UPDATE users SET last_action=nextval('last_action_seq'), updated_at=now() WHERE id=$1`, userID)
+		return err
 	})
 	if err != nil {
 		return nil, err

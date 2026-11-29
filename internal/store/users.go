@@ -313,6 +313,13 @@ func (s *Store) ReplaceGroups(ctx context.Context, userID int64, groups []domain
 		if groups == nil {
 			groups = []domain.Group{}
 		}
+		// Serialize group replacement per user. Concurrent PUT /user requests
+		// otherwise both DELETE and INSERT the same public_id; one transaction's
+		// snapshot cannot see the other's insert and hits the unique constraint.
+		var locked int64
+		if err := tx.QueryRow(ctx, `SELECT id FROM users WHERE id=$1 FOR UPDATE`, userID).Scan(&locked); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `DELETE FROM user_groups WHERE user_id=$1`, userID); err != nil {
 			return err
 		}

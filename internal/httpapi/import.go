@@ -79,13 +79,33 @@ func (s *Server) importFile(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, domain.NewError(http.StatusUnprocessableEntity, "file_invalid", "File is invalid"))
 		return
 	}
+	items := importItems(root)
 	counts := importCounts{}
-	collectImportCounts(root, &counts)
+	for _, item := range items {
+		collectImportCounts(item, &counts)
+	}
 	if counts.Bookmarks > 100000 || counts.Folders > 100000 {
 		s.fail(w, r, domain.NewError(http.StatusUnprocessableEntity, "file_invalid", "File is too large"))
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"result": true, "items": []*importNode{root}, "count": counts})
+	writeJSON(w, http.StatusOK, map[string]any{"result": true, "items": items, "count": counts})
+}
+
+// importItems returns the client-facing root folders. The parser uses a
+// synthetic container to hold top-level bookmarks and folders; the official
+// client expects the roots themselves, otherwise it creates an extra
+// "Imported" collection and nests every real root underneath it.
+func importItems(root *importNode) []*importNode {
+	if root == nil {
+		return []*importNode{}
+	}
+	items := append([]*importNode{}, root.Folders...)
+	if len(root.Bookmarks) > 0 {
+		items = append(items, &importNode{
+			Title: "Unsorted", Folders: []*importNode{}, Bookmarks: root.Bookmarks,
+		})
+	}
+	return items
 }
 
 func parseImportFile(filename string, data []byte) (*importNode, error) {

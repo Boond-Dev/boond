@@ -430,8 +430,11 @@ func TestIntegrationHTTPImport(t *testing.T) {
 </DL><p>`
 	res := c.upload("/v1/import/file", "import", "bookmarks.html", []byte(netscape), nil)
 	count := res["count"].(map[string]any)
-	if count["bookmarks"].(float64) != 2 || count["folders"].(float64) != 3 {
+	if count["bookmarks"].(float64) != 2 || count["folders"].(float64) != 2 {
 		t.Fatalf("netscape counts=%+v", count)
+	}
+	if items := res["items"].([]any); len(items) != 1 || items[0].(map[string]any)["title"] != "Work" {
+		t.Fatalf("netscape roots=%+v", items)
 	}
 
 	csvData := "\xEF\xBB\xBFurl,title,folder,tags\nhttps://example.com/c,C,Work/Deep,\"x,y\"\n"
@@ -444,8 +447,11 @@ func TestIntegrationHTTPImport(t *testing.T) {
 	jsonData := `[{"title":"Root","folders":[{"title":"Sub","folders":[],"bookmarks":[{"link":"https://example.com/d","title":"D"}]}],"bookmarks":[]}]`
 	res = c.upload("/v1/import/file", "import", "bookmarks.json", []byte(jsonData), nil)
 	count = res["count"].(map[string]any)
-	if count["bookmarks"].(float64) != 1 || count["folders"].(float64) != 3 {
+	if count["bookmarks"].(float64) != 1 || count["folders"].(float64) != 2 {
 		t.Fatalf("json counts=%+v", count)
+	}
+	if items := res["items"].([]any); len(items) != 1 || items[0].(map[string]any)["title"] != "Root" {
+		t.Fatalf("json roots=%+v", items)
 	}
 }
 
