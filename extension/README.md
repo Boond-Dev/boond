@@ -48,6 +48,46 @@ authentication will not work in modern browsers.
 The wildcard allows any extension origin to call the API; use an exact
 `chrome-extension://<id>` after publishing if you want a tighter allowlist.
 
+## AMO / Firefox submission
+
+The Firefox build includes the required data-collection declaration:
+
+```json
+"browser_specific_settings": {
+  "gecko": {
+    "id": "...",
+    "data_collection_permissions": {
+      "required": [
+        "authenticationInfo",
+        "bookmarksInfo",
+        "browsingActivity",
+        "personallyIdentifyingInfo",
+        "websiteContent"
+      ]
+    }
+  }
+}
+```
+
+This is applied by `extension/scripts/build-manifest.cjs`, not by editing the
+vendored upstream manifest. The declaration matches [`PRIVACY.md`](PRIVACY.md).
+
+Before submitting:
+
+1. Replace the upstream Gecko ID with your own unique ID.
+2. Host `PRIVACY.md` at a public URL and use it as the AMO privacy-policy URL.
+3. Run the manifest validator:
+
+   ```sh
+   node extension/scripts/validate-manifest.cjs extension/firefox/manifest.json
+   ```
+
+4. Re-zip the contents of `extension/firefox` (the manifest must be at ZIP root).
+
+If the extension later collects a new category, update the build script, validator,
+privacy policy, and AMO listing together. See
+[`docs/upstream-maintenance.md`](../docs/upstream-maintenance.md).
+
 ## Rebuilding
 
 From an upstream `raindropio/app` checkout:
@@ -60,6 +100,7 @@ BOOND_SELFHOST=true npm run build:extension:chrome
 BOOND_SELFHOST=true npm run build:extension:firefox
 node extension/scripts/build-manifest.cjs . dist/chrome/prod chrome
 node extension/scripts/build-manifest.cjs . dist/firefox/prod firefox
+node extension/scripts/validate-manifest.cjs dist/firefox/prod/manifest.json
 ```
 
 Copy `dist/chrome/prod` and `dist/firefox/prod` to `extension/chrome` and

@@ -16,5 +16,26 @@ const emitFile = (name, data) => {
     fs.writeFileSync(file, data)
 }
 const { code } = manifest({ vendor, production: true }, { emitFile })
-fs.writeFileSync(path.join(outDir, 'manifest.json'), code)
+const json = JSON.parse(code)
+
+// AMO requires this for new Firefox submissions. Keep the declaration in our
+// build policy rather than editing the vendored upstream manifest.
+if (vendor === 'firefox') {
+    const gecko = json.browser_specific_settings?.gecko || {}
+    gecko.data_collection_permissions = {
+        required: [
+            'authenticationInfo',
+            'bookmarksInfo',
+            'browsingActivity',
+            'personallyIdentifyingInfo',
+            'websiteContent'
+        ]
+    }
+    json.browser_specific_settings = {
+        ...(json.browser_specific_settings || {}),
+        gecko
+    }
+}
+
+fs.writeFileSync(path.join(outDir, 'manifest.json'), JSON.stringify(json, null, 2))
 console.log(`wrote ${path.join(outDir, 'manifest.json')}`)

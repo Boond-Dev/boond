@@ -1,9 +1,10 @@
 # Boond web client
 
-This directory contains a **connection-only patch** of the upstream Raindrop.io
+This directory contains a **connection-oriented patch** of the upstream Raindrop.io
 web client (v5.8.6), plus a prebuilt static bundle.
 
-The UI, layout, routes, and components are untouched. The patch changes only:
+The UI, layout, routes, and components are untouched except for the collection
+icon picker, which is wired to the Boond icon catalog. The connection patch changes:
 
 - API origin -> `BOOND_API_URL` / runtime `window.BOOND_CONFIG.apiUrl`
 - app origin -> `BOOND_APP_URL` / runtime `window.BOOND_CONFIG.appUrl`
@@ -12,6 +13,10 @@ The UI, layout, routes, and components are untouched. The patch changes only:
 - CSP and preconnect hosts
 - disables upstream analytics/Sentry in self-hosted builds
 - adds `/config.js` for runtime server selection
+- replaces the empty cover picker with a searchable icon-pack picker
+
+See [`docs/upstream-maintenance.md`](../docs/upstream-maintenance.md) for the upgrade
+process and the exact list of patched files.
 
 ## Prebuilt bundle
 

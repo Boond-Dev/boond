@@ -36,6 +36,7 @@ the Go binary. The full contract and reconstructed architecture live under
 | [`docker-compose.yml`](docker-compose.yml) | PostgreSQL + API stack |
 | [`web/`](web/) | Prebuilt self-hosted web client, connection overrides, Caddy example |
 | [`extension/`](extension/) | Prebuilt Chrome/Firefox extensions with first-run server URL setup |
+| [`docs/upstream-maintenance.md`](docs/upstream-maintenance.md) | Overlay layout, upgrade runbook, and client compatibility invariants |
 | [`docs/`](docs/README.md) | Detailed chapters that make up the specification |
 | [`docs/architecture.md`](docs/architecture.md) | Reconstructed Raindrop.io architecture + Boond target design |
 | [`docs/api-reference.md`](docs/api-reference.md) | Endpoint-by-endpoint wire contract |

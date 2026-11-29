@@ -9,7 +9,16 @@
   "default_locale": "en",
   "browser_specific_settings": {
     "gecko": {
-      "id": "jid0-adyhmvsP91nUO8pRv0Mn2VKeB84@jetpack"
+      "id": "jid0-adyhmvsP91nUO8pRv0Mn2VKeB84@jetpack",
+      "data_collection_permissions": {
+        "required": [
+          "authenticationInfo",
+          "bookmarksInfo",
+          "browsingActivity",
+          "personallyIdentifyingInfo",
+          "websiteContent"
+        ]
+      }
     }
   },
   "icons": {

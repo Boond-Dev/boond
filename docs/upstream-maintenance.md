@@ -1,0 +1,164 @@
+# Upstream maintenance
+
+Boond ships a self-hosted connection layer around the upstream Raindrop.io clients.
+The goal is to keep that layer small, path-for-path replaceable, and independent of
+the rest of the server so upstream updates never require merging a fork of the whole
+client.
+
+## Repository layout
+
+| Path | Role |
+| --- | --- |
+| `_refs/app` | Read-only upstream reference checkout. Never edit. |
+| `.webbuild` | Staging copy used to build web and extension bundles. Generated output, not source of truth. |
+| `web/overrides` | Canonical web-client replacement files. |
+| `extension/overrides` | Canonical extension replacement files, including onboarding and manifest build policy. |
+| `web/build` | Generated web bundle served by nginx/Caddy. Do not hand-edit. |
+| `extension/chrome`, `extension/firefox` | Generated store artifacts. Do not hand-edit. |
+| `internal/httpapi` | Boond API implementation; independent of the clients. |
+| `internal/icons` | Boond-owned collection icon catalog; independent of the clients. |
+
+The upstream client is used as a **base**, not a fork. Boond’s changes are complete
+replacement files copied over it before building. That keeps upstream updates to a
+small, known set of files instead of a giant merge.
+
+## Patch inventory
+
+### Connection layer
+
+| Upstream path | Override | Job |
+| --- | --- | --- |
+| `src/data/constants/app.js` | `web/overrides/...` | Resolve API/app/public origins from runtime config or extension storage; disable upstream analytics. |
+| `src/data/modules/api.js` | `web/overrides/...` | Use the resolved API origin, credentials, and retry behavior. |
+| `src/index.js` | `extension/overrides/...` | Send a fresh extension install to server setup before rendering the app. |
+| `src/assets/target/extension/welcome/index.html` | `extension/overrides/...` | First-run server URL overlay. |
+| `src/assets/target/extension/welcome/logic.js` | `extension/overrides/...` | Validate URL, request host permission, persist it, redirect to login. |
+| `build/extension.js` | `extension/overrides/...` | Manifest-build compatibility fallback. |
+| `src/co/picker/icon/*` | `web/overrides/...` and `extension/overrides/...` | Searchable collection icon picker backed by the Boond catalog. |
+| `src/target/extension/manifest/index.js` | upstream (not edited) | Manifest fields are post-processed by `extension/scripts/build-manifest.cjs`. |
+
+### Server-owned extensions
+
+These do not touch upstream client code at all:
+
+- `internal/httpapi/collections.go` — `/v1/collections/covers/{query}`
+- `internal/httpapi/server.go` — `/v1/icons/font/{pack}`
+- `internal/icons` — embedded manifests/fonts
+- purge worker, archive, import, etc.
+
+## Updating upstream
+
+1. Record the current upstream version/commit in `web/README.md`,
+   `extension/README.md`, and this file.
+2. Fetch the new upstream tag into a temporary checkout. Do not overwrite `_refs/app`
+   until the new build passes.
+3. Copy overrides over the temporary checkout using whole-file replacement:
+
+   ```sh
+   git clone https://github.com/raindropio/app.git /tmp/raindrop-app
+   cd /tmp/raindrop-app
+   git checkout <new-tag>
+   cp -R /path/to/boond/web/overrides/. .
+   cp -R /path/to/boond/extension/overrides/. .
+   ```
+
+4. Review upstream changes touching the files listed above:
+
+   ```sh
+   git log --oneline <old-tag>..<new-tag> -- \
+     src/data/constants/app.js src/data/modules/api.js src/index.js \
+     src/co/picker/icon src/assets/target/extension/welcome
+   ```
+
+   If upstream changed the same file, port the connection logic into the new file
+   instead of restoring the old whole file. Keep the override as a complete file.
+5. Build web and extensions:
+
+   ```sh
+   BOOND_SELFHOST=true npm ci --ignore-scripts
+   BOOND_SELFHOST=true npm run build
+   BOOND_SELFHOST=true npm run build:extension:chrome
+   BOOND_SELFHOST=true npm run build:extension:firefox
+   node /path/to/boond/extension/scripts/build-manifest.cjs . dist/chrome/prod chrome
+   node /path/to/boond/extension/scripts/build-manifest.cjs . dist/firefox/prod firefox
+   node /path/to/boond/extension/scripts/validate-manifest.cjs dist/firefox/prod/manifest.json
+   ```
+
+6. Run the contract tests and smoke tests:
+
+   ```sh
+   go test ./...
+   go test -tags=integration ./internal/httpapi ./internal/store
+   ```
+
+7. Copy generated output only after the manifest validator and smoke tests pass.
+8. Update the pinned version in docs and commit the generated bundles together with
+   the overrides.
+
+## Invariants to preserve
+
+- The server URL is **never baked into an extension build**. It comes from
+  `localStorage.boond_server_url` / extension storage.
+- The web API origin comes from `window.BOOND_CONFIG` (`/config.js`) or same-origin.
+- The extension redirects to setup only when no server URL exists.
+- CORS must allow the web origin and the extension scheme; cookies need
+  `BOOND_COOKIE_SAMESITE=none` + HTTPS for extension requests.
+- The collection icon catalog stays server-side. The client may not import the
+  manifest/font assets into its bundle.
+- Firefox manifest policy is applied by the build script, not by editing upstream
+  manifest source.
+- Generated bundles (`web/build`, `extension/chrome`, `extension/firefox`) are
+  artifacts. Regenerate, don’t hand-edit.
+
+## Firefox / AMO policy
+
+The Firefox manifest must include:
+
+```json
+"browser_specific_settings": {
+  "gecko": {
+    "id": "...",
+    "data_collection_permissions": {
+      "required": [
+        "authenticationInfo",
+        "bookmarksInfo",
+        "browsingActivity",
+        "personallyIdentifyingInfo",
+        "websiteContent"
+      ]
+    }
+  }
+}
+```
+
+The build script applies this because upstream does not yet emit the key. The
+declaration matches `extension/PRIVACY.md`: the extension transmits account/session
+data and the pages, bookmarks, and content the user explicitly saves to the server
+they configured. There is no telemetry or Boond-operated collection service.
+
+If a future change adds or removes a data category, update all of:
+
+- `extension/scripts/build-manifest.cjs`
+- `extension/scripts/validate-manifest.cjs`
+- `extension/PRIVACY.md`
+- the AMO privacy-policy field / listing
+
+Set a unique `browser_specific_settings.gecko.id` before submitting. The upstream
+`jid0-...@jetpack` ID is not appropriate for a separate publisher.
+
+## Releasing
+
+- Run `go test ./...`, the targeted integration tests, and the icon catalog test.
+- Rebuild `web/build` and both extension folders.
+- Run `validate-manifest.cjs` on the Firefox manifest.
+- Verify `web/build/config.js` has no machine-specific origins.
+- Verify public docs contain no personal domains, hostnames, or local paths.
+- The root README proof-of-concept warning remains until the project is stable.
+
+## When an upstream release breaks the connection layer
+
+Prefer changing `web/overrides`/`extension/overrides` and build scripts, not the
+server API. The API contract is documented in `docs/api-reference.md`.
+
+If upstream adds a required client feature, add a server endpoint and a focused
+override. Do not pull in upstream AI, billing, or hosted-service dependencies.
