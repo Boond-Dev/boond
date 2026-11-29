@@ -34,6 +34,15 @@ specification effort. Update it before each commit. Newest entries go at the top
 
 ## Log
 
+### 2026-11-29 — Nested collaboration and batch selection
+
+- Members with write access can create subcollections under a shared parent; the
+  resulting collection is owned by the parent owner and remains visible through the
+  share.
+- Added `ids=` selection to raindrop lists with access/scope checks and pagination.
+- Tightened group payloads to accessible roots, one group per root.
+- Avatar responses now return the full user; avatar/cover size limits are separate.
+
 ### 2026-11-29 — Batch create and root-group semantics
 
 - Added `POST /raindrops` batch create (1–1000, input order, per-item validation via

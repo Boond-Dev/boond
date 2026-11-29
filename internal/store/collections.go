@@ -215,16 +215,17 @@ func (s *Store) CreateCollection(ctx context.Context, ownerID int64, in domain.C
 		return nil, domain.Validation("view", "`"+view+"` is not a valid view")
 	}
 	var parent any
+	collectionOwner := ownerID
 	if in.ParentID != nil && *in.ParentID > 0 {
-		var owner int64
-		if err := s.DB.QueryRow(ctx, `SELECT owner_id FROM collections WHERE id=$1`, *in.ParentID).Scan(&owner); err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
-				return nil, domain.NotFound("parent collection not found")
-			}
-			return nil, err
+		p, err := s.GetCollection(ctx, ownerID, *in.ParentID)
+		if err != nil {
+			return nil, domain.NotFound("parent collection not found")
 		}
-		if owner != ownerID {
-			return nil, domain.Forbidden("parent collection is not owned by you")
+		if p.Access.Level < 3 {
+			return nil, domain.Forbidden("no write access to parent collection")
+		}
+		if p.User.ID != ownerID {
+			collectionOwner = p.User.ID
 		}
 		parent = *in.ParentID
 	}
@@ -233,7 +234,7 @@ func (s *Store) CreateCollection(ctx context.Context, ownerID int64, in domain.C
 		sort = *in.Sort
 	} else {
 		_ = s.DB.QueryRow(ctx, `SELECT coalesce(max(sort),0)+1 FROM collections
-			WHERE owner_id=$1 AND parent_id IS NOT DISTINCT FROM $2`, ownerID, parent).Scan(&sort)
+			WHERE owner_id=$1 AND parent_id IS NOT DISTINCT FROM $2`, collectionOwner, parent).Scan(&sort)
 	}
 	cover := []string{}
 	if in.Cover != nil {
@@ -257,7 +258,7 @@ func (s *Store) CreateCollection(ctx context.Context, ownerID int64, in domain.C
 	public := in.Public != nil && *in.Public
 	if public {
 		var confirmed bool
-		if err := s.DB.QueryRow(ctx, `SELECT email_confirmed FROM users WHERE id=$1`, ownerID).Scan(&confirmed); err != nil {
+		if err := s.DB.QueryRow(ctx, `SELECT email_confirmed FROM users WHERE id=$1`, collectionOwner).Scan(&confirmed); err != nil {
 			return nil, err
 		}
 		if !confirmed {
@@ -271,7 +272,7 @@ func (s *Store) CreateCollection(ctx context.Context, ownerID int64, in domain.C
 	slug := baseSlug
 	for i := 2; ; i++ {
 		var exists bool
-		err := s.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM collections WHERE owner_id=$1 AND slug=$2)`, ownerID, slug).Scan(&exists)
+		err := s.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM collections WHERE owner_id=$1 AND slug=$2)`, collectionOwner, slug).Scan(&exists)
 		if err != nil {
 			return nil, err
 		}
@@ -283,7 +284,7 @@ func (s *Store) CreateCollection(ctx context.Context, ownerID int64, in domain.C
 	if in.Sort != nil {
 		if _, err := s.DB.Exec(ctx, `UPDATE collections SET sort=sort+1
 			WHERE owner_id=$1 AND parent_id IS NOT DISTINCT FROM $2 AND sort >= $3`,
-			ownerID, parent, sort); err != nil {
+			collectionOwner, parent, sort); err != nil {
 			return nil, err
 		}
 	}
@@ -291,11 +292,11 @@ func (s *Store) CreateCollection(ctx context.Context, ownerID int64, in domain.C
 	err := s.DB.QueryRow(ctx, `INSERT INTO collections
 		(owner_id, parent_id, title, description, slug, public, view, sort, color, cover)
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb) RETURNING id`,
-		ownerID, parent, title, desc, slug, public, view, sort, color, string(coverJSON)).Scan(&id)
+		collectionOwner, parent, title, desc, slug, public, view, sort, color, string(coverJSON)).Scan(&id)
 	if err != nil {
 		return nil, err
 	}
-	if parent == nil {
+	if parent == nil && collectionOwner == ownerID {
 		_ = s.appendToFirstGroup(ctx, ownerID, id)
 	}
 	return s.GetCollection(ctx, ownerID, id)

@@ -144,6 +144,11 @@ func TestIntegrationHTTPBatchCreate(t *testing.T) {
 	if list["count"].(float64) != 2 {
 		t.Fatalf("count=%+v", list["count"])
 	}
+	firstID := int64(out["items"].([]any)[0].(map[string]any)["_id"].(float64))
+	selected := c.do("GET", fmt.Sprintf("/v1/raindrops/%d?ids=%d", cid, firstID), nil, http.StatusOK)
+	if selected["count"].(float64) != 1 || len(selected["items"].([]any)) != 1 {
+		t.Fatalf("ids selection=%+v", selected)
+	}
 	tags := c.do("GET", "/v1/tags", nil, http.StatusOK)
 	if len(tags["items"].([]any)) != 2 {
 		t.Fatalf("tags=%+v", tags)

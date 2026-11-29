@@ -209,6 +209,15 @@ func TestIntegrationSharingAndPublic(t *testing.T) {
 	if err != nil || renamed.Title != "Renamed by member" {
 		t.Fatalf("member edit failed: %+v err=%v", renamed, err)
 	}
+	memberChild, err := st.CreateCollection(ctx, member.ID, domain.CollectionInput{
+		Title: strptr("Member Child"), ParentID: &c.ID, ParentSet: true,
+	})
+	if err != nil {
+		t.Fatalf("member create child: %v", err)
+	}
+	if memberChild.User.ID != owner.ID || memberChild.Access.Level != 3 {
+		t.Fatalf("member child=%+v", memberChild)
+	}
 	if _, err := st.CreateRaindrop(ctx, member.ID, domain.RaindropInput{
 		Link: strptr("https://example.com/shared"), CollectionID: &c.ID,
 	}); err != nil {
