@@ -18,7 +18,8 @@ const defaultConfig = `{"lang":"en","last_collection":0,"raindrops_sort":"-creat
 const userColumns = `u.id, u.username::text, u.full_name, u.email::text, u.email_md5, u.email_confirmed,
 	coalesce(u.password_hash,''), coalesce(u.avatar,''), u.pro, u.pro_expire, u.config,
 	u.files_used_bytes, u.files_quota_bytes, u.files_last_check_point,
-	u.registered_at, u.updated_at, u.last_action`
+	u.registered_at, u.updated_at, u.last_action, u.tfa_enabled,
+	coalesce(u.totp_secret,''), coalesce(u.totp_pending,''), u.tfa_recovery_hashes`
 
 func scanUser(row pgx.Row) (*domain.User, int64, error) {
 	var u domain.User
@@ -30,7 +31,8 @@ func scanUser(row pgx.Row) (*domain.User, int64, error) {
 		&u.ID, &u.Name, &u.FullName, &u.Email, &u.EmailMD5, &u.EmailConfirmed,
 		&u.PasswordHash, &u.Avatar, &u.Pro, &proExpire, &config,
 		&u.Files.Used, &u.Files.Size, &u.Files.LastCheckPoint,
-		&registered, &updated, &lastAction,
+		&registered, &updated, &lastAction, &u.TFA.Enabled,
+		&u.TOTPSecret, &u.TOTPPending, &u.RecoveryHashes,
 	)
 	if err != nil {
 		return nil, 0, err

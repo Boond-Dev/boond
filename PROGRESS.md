@@ -9,13 +9,13 @@ specification effort. Update it before each commit. Newest entries go at the top
 - Core server and collaboration slice are implemented and passing embedded-Postgres
   integration tests: config, schema, cookie auth, users, collections, raindrops,
   tags, filters, basic search, sharing roles/invites, public pages, and RSS.
-- Next: highlights, recent searches, collection merge, archive, and reminders.
+- Next: archive, reminders/push, and remaining auth flows.
 
 ## Next
 
-- Implement global highlights, recent searches, collection merge, and archive.
-- Implement reminders and push delivery.
-- Implement TFA and JWT desktop handoff.
+- Implement web archive and reminder delivery/push.
+- Implement Google/Apple sign-in when credentials exist.
+- Add client compatibility patching and conformance harness.
 - Resolve the remaining protocol unknowns with a disposable live-account probe.
 - Build the client compatibility patch only after the server passes contract tests.
 
@@ -33,6 +33,19 @@ specification effort. Update it before each commit. Newest entries go at the top
   Pro-feature policy, client compatibility, and open questions.
 
 ## Log
+
+### 2026-11-29 — TFA, JWT handoff, highlights, recent searches, merge
+
+- Added TOTP setup/enable/disable with sealed secrets, recovery codes, signed
+  5-minute login challenges, failure locking, and the disable-at-login flow.
+- Added the desktop JWT handoff (`aud=boond-login`, 60 s, single-use `jti`) and
+  exchange endpoint with replay protection.
+- Added password reset/email confirmation token flows.
+- Added global/scoped highlight listing and highlight TXT/CSV export.
+- Added recent-search recording (debounced, capped at 20), listing, and clearing.
+- Added collection merge with descendant movement, source cleanup, and count refresh.
+- Integration tests cover TFA login, JWT replay, highlights, recent searches, and
+  merge.
 
 ### 2026-11-29 — Import, export, and backups
 

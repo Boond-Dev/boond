@@ -65,16 +65,27 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		s.loginFailure(w, r, req.Redirect, "Invalid email or password", true)
 		return
 	}
-	token, _, err := auth.NewSessionToken()
-	if err != nil {
+	if user.TFA.Enabled {
+		token, jti, err := auth.MintToken(s.cfg.JWTSecret, "boond-tfa", user.ID, req.Redirect, 5*time.Minute)
+		if err != nil {
+			s.fail(w, r, domain.Internal(err))
+			return
+		}
+		if err := s.store.CreateTFAChallenge(r.Context(), user.ID, jti, req.Redirect, time.Now().Add(5*time.Minute)); err != nil {
+			s.fail(w, r, domain.Internal(err))
+			return
+		}
+		if s.isForm(r) {
+			http.Redirect(w, r, strings.TrimRight(s.cfg.AppURL.String(), "/")+"/account/tfa?challenge="+url.QueryEscape(token), http.StatusSeeOther)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"result": true, "tfa": token})
+		return
+	}
+	if err := s.issueSession(w, r, user.ID); err != nil {
 		s.fail(w, r, domain.Internal(err))
 		return
 	}
-	if err := s.store.CreateSession(r.Context(), user.ID, token, time.Now().Add(s.cfg.SessionTTL), clientIP(r), r.UserAgent()); err != nil {
-		s.fail(w, r, domain.Internal(err))
-		return
-	}
-	s.writeSessionCookie(w, token)
 	if s.isForm(r) {
 		http.Redirect(w, r, s.safeAppRedirect(req.Redirect), http.StatusSeeOther)
 		return
@@ -149,14 +160,6 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, s.cfg.AppURL.String()+"/account/login", http.StatusSeeOther)
 }
 
-func (s *Server) jwtExchange(w http.ResponseWriter, r *http.Request) {
-	s.notImplemented("JWT login is not implemented yet").ServeHTTP(w, r)
-}
-
-func (s *Server) jwtHandoff(w http.ResponseWriter, r *http.Request) {
-	s.notImplemented("JWT handoff is not implemented yet").ServeHTTP(w, r)
-}
-
 func (s *Server) safeAppRedirect(raw string) string {
 	if raw == "" {
 		return s.cfg.AppURL.String()
@@ -176,14 +179,6 @@ func (s *Server) safeAppRedirect(raw string) string {
 		return u.String()
 	}
 	return s.cfg.AppURL.String()
-}
-
-func (s *Server) sendEmailConfirm(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.requireUser(w, r); !ok {
-		return
-	}
-	// Email delivery is not wired yet; return success so the client can continue.
-	writeJSON(w, http.StatusOK, map[string]any{"result": true})
 }
 
 func (s *Server) fcmDevice(w http.ResponseWriter, r *http.Request) {
@@ -312,4 +307,16 @@ func jsonFloat(m map[string]json.RawMessage, key string) (float64, bool) {
 
 func pathParam(r *http.Request, key string) string {
 	return chi.URLParam(r, key)
+}
+
+func (s *Server) issueSession(w http.ResponseWriter, r *http.Request, userID int64) error {
+	token, _, err := auth.NewSessionToken()
+	if err != nil {
+		return err
+	}
+	if err := s.store.CreateSession(r.Context(), userID, token, time.Now().Add(s.cfg.SessionTTL), clientIP(r), r.UserAgent()); err != nil {
+		return err
+	}
+	s.writeSessionCookie(w, token)
+	return nil
 }

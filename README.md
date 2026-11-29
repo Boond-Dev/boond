@@ -108,10 +108,14 @@ Database migrations are embedded in the binary and applied by `serve` unless
   refresh/password grants, connection listing, and bearer access tokens.
 - Import/export: Netscape/CSV/JSON/TXT/ENEX/ZIP import previews, HTML/CSV/TXT/ZIP
   exports, and background-style HTML/CSV backups with downloads.
+- Auth extras: TOTP 2FA with recovery codes, single-use desktop JWT handoff, password
+  reset and email-confirmation token flows.
+- Highlights: global/scoped listing and TXT/CSV export; recent searches; collection
+  merge.
 - Embedded PostgreSQL migration and embedded-Postgres integration tests.
 
-Still stubbed (explicit `501`): TFA, social/JWT desktop handoff, web archive,
-reminders, and global highlights. These are the next milestones in
+Still stubbed (explicit `501`): social sign-in configuration, web archive, and
+reminder push delivery. These are the next milestones in
 [`PROGRESS.md`](PROGRESS.md).
 
 ## Reference repositories

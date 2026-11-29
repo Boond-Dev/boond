@@ -215,10 +215,6 @@ func (s *Server) cleanCollections(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"result": true, "count": n})
 }
 
-func (s *Server) mergeCollections(w http.ResponseWriter, r *http.Request) {
-	s.fail(w, r, domain.Unsupported("collection merge is not implemented yet"))
-}
-
 func (s *Server) collectionLastAction(w http.ResponseWriter, r *http.Request) {
 	u, ok := s.requireUser(w, r)
 	if !ok {

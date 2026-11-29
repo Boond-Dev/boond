@@ -27,6 +27,7 @@ import (
 	"github.com/driftywinds/boond/internal/config"
 	"github.com/driftywinds/boond/internal/store"
 	embeddedpostgres "github.com/fergusstrange/embedded-postgres"
+	"github.com/pquerna/otp/totp"
 )
 
 func integrationServer(t *testing.T) (*httptest.Server, *store.Store) {
@@ -184,6 +185,117 @@ func TestIntegrationHTTPSharingPublic(t *testing.T) {
 		"link": "https://example.com/nope", "collectionId": cid,
 	}); code != http.StatusForbidden {
 		t.Fatalf("viewer write status=%d", code)
+	}
+}
+
+func TestIntegrationHTTPTFAAndJWT(t *testing.T) {
+	ts, st := integrationServer(t)
+	hash, _ := auth.HashPassword("password123")
+	if _, err := st.CreateUser(context.Background(), "tfauser", "tfa@example.com", "TFA User", hash, 100<<20); err != nil {
+		t.Fatal(err)
+	}
+	c := newClient(t, ts.URL)
+	c.do("POST", "/v1/auth/email/login", map[string]any{"email": "tfauser", "password": "password123"}, http.StatusOK)
+	setup := c.do("GET", "/v1/user/tfa", nil, http.StatusOK)
+	secret := setup["secret"].(string)
+	code, err := totp.GenerateCode(secret, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	enabled := c.do("POST", "/v1/user/tfa", map[string]any{"code": code}, http.StatusOK)
+	if enabled["recoveryCode"] == "" {
+		t.Fatalf("enable=%+v", enabled)
+	}
+	user := c.do("GET", "/v1/user", nil, http.StatusOK)
+	if !user["user"].(map[string]any)["tfa"].(map[string]any)["enabled"].(bool) {
+		t.Fatalf("tfa not enabled: %+v", user)
+	}
+
+	c.do("GET", "/v1/auth/logout?no_redirect=1", nil, http.StatusOK)
+	login := c.do("POST", "/v1/auth/email/login", map[string]any{"email": "tfauser", "password": "password123"}, http.StatusOK)
+	challenge, _ := login["tfa"].(string)
+	if challenge == "" {
+		t.Fatalf("missing challenge: %+v", login)
+	}
+	code, _ = totp.GenerateCode(secret, time.Now())
+	c.do("POST", "/v1/auth/tfa/"+challenge, map[string]any{"code": code}, http.StatusOK)
+
+	// JWT desktop handoff.
+	req, _ := http.NewRequest(http.MethodGet, ts.URL+"/v1/auth/jwt?done_uri=/done", nil)
+	noFollow := &http.Client{Jar: c.http.Jar, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	res, err := noFollow.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	loc, _ := url.Parse(res.Header.Get("Location"))
+	token := loc.Query().Get("token")
+	if res.StatusCode != http.StatusFound || token == "" {
+		t.Fatalf("handoff status=%d location=%s", res.StatusCode, loc)
+	}
+	exchanged := c.do("POST", "/v1/auth/jwt", map[string]any{"token": token}, http.StatusOK)
+	if exchanged["user"] == nil {
+		t.Fatalf("exchange=%+v", exchanged)
+	}
+	second := c.status("POST", "/v1/auth/jwt", map[string]any{"token": token})
+	if second != http.StatusUnauthorized {
+		t.Fatalf("replay status=%d", second)
+	}
+}
+
+func TestIntegrationHTTPHighlightsRecentMerge(t *testing.T) {
+	ts, st := integrationServer(t)
+	hash, _ := auth.HashPassword("password123")
+	if _, err := st.CreateUser(context.Background(), "hl", "hl@example.com", "Highlights", hash, 100<<20); err != nil {
+		t.Fatal(err)
+	}
+	c := newClient(t, ts.URL)
+	c.do("POST", "/v1/auth/email/login", map[string]any{"email": "hl", "password": "password123"}, http.StatusOK)
+	source := c.do("POST", "/v1/collection", map[string]any{"title": "Source"}, http.StatusOK)
+	sourceID := int64(source["item"].(map[string]any)["_id"].(float64))
+	dest := c.do("POST", "/v1/collection", map[string]any{"title": "Dest"}, http.StatusOK)
+	destID := int64(dest["item"].(map[string]any)["_id"].(float64))
+	drop := c.do("POST", "/v1/raindrop", map[string]any{
+		"link": "https://example.com/hl", "title": "Highlighted", "collectionId": sourceID,
+		"highlights": []map[string]any{{"text": "important passage", "note": "why", "color": "yellow"}},
+	}, http.StatusOK)
+	did := int64(drop["item"].(map[string]any)["_id"].(float64))
+
+	hl := c.do("GET", "/v1/highlights", nil, http.StatusOK)
+	if len(hl["items"].([]any)) != 1 {
+		t.Fatalf("highlights=%+v", hl)
+	}
+	req, _ := http.NewRequest(http.MethodGet, fmt.Sprintf("%s/v1/raindrop/%d/highlights.txt", ts.URL, did), nil)
+	res, err := c.http.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if res.StatusCode != http.StatusOK || !strings.Contains(string(body), "important passage") {
+		t.Fatalf("highlight txt status=%d body=%s", res.StatusCode, body)
+	}
+
+	c.do("GET", fmt.Sprintf("/v1/raindrops/%d?search=Highlighted", sourceID), nil, http.StatusOK)
+	recent := c.do("GET", "/v1/raindrops/recent/search", nil, http.StatusOK)
+	if len(recent["items"].([]any)) != 1 {
+		t.Fatalf("recent=%+v", recent)
+	}
+	cleared := c.do("DELETE", "/v1/raindrops/recent/search", nil, http.StatusOK)
+	if cleared["modified"].(float64) < 1 {
+		t.Fatalf("cleared=%+v", cleared)
+	}
+
+	merged := c.do("PUT", "/v1/collections/merge", map[string]any{"to": destID, "ids": []int64{sourceID}}, http.StatusOK)
+	if merged["modified"].(float64) != 1 {
+		t.Fatalf("merged=%+v", merged)
+	}
+	list := c.do("GET", fmt.Sprintf("/v1/raindrops/%d", destID), nil, http.StatusOK)
+	if list["count"].(float64) != 1 {
+		t.Fatalf("dest list=%+v", list)
+	}
+	if code := c.status("GET", fmt.Sprintf("/v1/collection/%d", sourceID), nil); code != http.StatusNotFound {
+		t.Fatalf("source collection status=%d", code)
 	}
 }
 

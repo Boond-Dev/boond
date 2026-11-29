@@ -67,6 +67,9 @@ func (s *Server) listRaindrops(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	if q.Get("search") != "" && !s.store.RecentSearchRecent(r.Context(), u.ID, collectionID, q.Get("search")) {
+		_ = s.store.RecordRecentSearch(r.Context(), u.ID, collectionID, q.Get("search"))
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"result": true, "items": items, "count": count})
 }
 
@@ -235,17 +238,29 @@ func (s *Server) raindropsLinks(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) recentSearches(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.requireUser(w, r); !ok {
+	u, ok := s.requireUser(w, r)
+	if !ok {
 		return
 	}
-	writeItems(w, []any{})
+	items, err := s.store.RecentSearches(r.Context(), u.ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeItems(w, items)
 }
 
 func (s *Server) clearRecentSearches(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.requireUser(w, r); !ok {
+	u, ok := s.requireUser(w, r)
+	if !ok {
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"result": true, "modified": 0})
+	n, err := s.store.ClearRecentSearches(r.Context(), u.ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"result": true, "modified": n})
 }
 
 func (s *Server) suggest(w http.ResponseWriter, r *http.Request) {
@@ -325,11 +340,4 @@ func (s *Server) urlExists(w http.ResponseWriter, r *http.Request) {
 		dups = append(dups, map[string]any{"link": link, "_id": m.ID})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"result": true, "ids": ids, "duplicates": dups})
-}
-
-func (s *Server) highlightsList(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.requireUser(w, r); !ok {
-		return
-	}
-	s.notImplemented("global highlights are not implemented yet").ServeHTTP(w, r)
 }

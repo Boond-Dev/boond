@@ -106,6 +106,9 @@ type User struct {
 	Groups         []Group        `json:"groups"`
 	Config         map[string]any `json:"config"`
 	TFA            TFAState       `json:"tfa"`
+	TOTPSecret     string         `json:"-"`
+	TOTPPending    string         `json:"-"`
+	RecoveryHashes []string       `json:"-"`
 	Google         EnabledState   `json:"google"`
 	Apple          EnabledState   `json:"apple"`
 	Dropbox        EnabledState   `json:"dropbox"`
