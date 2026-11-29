@@ -36,6 +36,15 @@ specification effort. Update it before each commit. Newest entries go at the top
 
 ## Log
 
+### 2026-11-29 — Atomic batch update
+
+- Extracted raindrop mutation and SQL execution into shared helpers.
+- `PUT /raindrops/{collectionId}` now resolves and access-checks every selected item
+  before opening one transaction, then applies all updates together.
+- Batch tag/media append semantics are preserved inside the shared transaction.
+- Added an access-failure test proving a mixed-owner batch leaves the first item
+  unchanged.
+
 ### 2026-11-29 — Atomic batch delete
 
 - `DELETE /raindrops/{collectionId}` now resolves all selected items first, validates

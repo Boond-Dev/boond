@@ -169,6 +169,25 @@ func TestIntegrationCoreFlow(t *testing.T) {
 	}
 }
 
+func TestIntegrationBatchUpdateAtomicAccess(t *testing.T) {
+	st := testStore(t)
+	ctx := context.Background()
+	a, _ := st.CreateUser(ctx, "batcha", "batcha@example.com", "A", "", 100<<20)
+	b, _ := st.CreateUser(ctx, "batchb", "batchb@example.com", "B", "", 100<<20)
+	ca, _ := st.CreateCollection(ctx, a.ID, domain.CollectionInput{Title: strptr("A")})
+	cb, _ := st.CreateCollection(ctx, b.ID, domain.CollectionInput{Title: strptr("B")})
+	itemA, _ := st.CreateRaindrop(ctx, a.ID, domain.RaindropInput{Link: strptr("https://example.com/a"), CollectionID: &ca.ID, Title: strptr("A")})
+	itemB, _ := st.CreateRaindrop(ctx, b.ID, domain.RaindropInput{Link: strptr("https://example.com/b"), CollectionID: &cb.ID, Title: strptr("B")})
+	important := true
+	if _, err := st.BatchUpdateRaindrops(ctx, a.ID, ca.ID, []int64{itemA.ID, itemB.ID}, false, "", domain.RaindropInput{Important: &important}); err == nil {
+		t.Fatal("expected access failure")
+	}
+	got, _ := st.GetRaindrop(ctx, a.ID, itemA.ID)
+	if got.Important {
+		t.Fatal("partial batch update applied")
+	}
+}
+
 func TestIntegrationBatchCreateAtomicValidation(t *testing.T) {
 	st := testStore(t)
 	ctx := context.Background()
