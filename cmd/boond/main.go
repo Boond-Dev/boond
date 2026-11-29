@@ -106,6 +106,9 @@ func bootstrap(ctx context.Context, st *store.Store, cfg config.Config, log *slo
 	if err != nil {
 		return fmt.Errorf("bootstrap user: %w", err)
 	}
+	if cfg.AutoConfirmEmail {
+		_ = st.SetEmailConfirmed(ctx, user.ID)
+	}
 	log.Info("bootstrap user created", "user_id", user.ID, "username", user.Name)
 	return nil
 }

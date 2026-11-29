@@ -265,6 +265,9 @@ func (s *Store) CreateCollection(ctx context.Context, ownerID int64, in domain.C
 		}
 	}
 	baseSlug := platform.Slugify(title)
+	if in.Slug != nil && strings.TrimSpace(*in.Slug) != "" {
+		baseSlug = platform.Slugify(*in.Slug)
+	}
 	slug := baseSlug
 	for i := 2; ; i++ {
 		var exists bool
@@ -276,6 +279,13 @@ func (s *Store) CreateCollection(ctx context.Context, ownerID int64, in domain.C
 			break
 		}
 		slug = fmt.Sprintf("%s-%d", baseSlug, i)
+	}
+	if in.Sort != nil {
+		if _, err := s.DB.Exec(ctx, `UPDATE collections SET sort=sort+1
+			WHERE owner_id=$1 AND parent_id IS NOT DISTINCT FROM $2 AND sort >= $3`,
+			ownerID, parent, sort); err != nil {
+			return nil, err
+		}
 	}
 	var id int64
 	err := s.DB.QueryRow(ctx, `INSERT INTO collections
@@ -343,6 +353,18 @@ func (s *Store) UpdateCollection(ctx context.Context, userID, id int64, in domai
 		}
 		c.View = *in.View
 	}
+	if in.Slug != nil && owner {
+		slug := platform.Slugify(*in.Slug)
+		var exists bool
+		if err := s.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM collections
+			WHERE owner_id=$1 AND slug=$2 AND id<>$3)`, c.User.ID, slug, id).Scan(&exists); err != nil {
+			return nil, err
+		}
+		if exists {
+			return nil, domain.Conflict("slug already exists")
+		}
+		c.Slug = slug
+	}
 	if in.Public != nil {
 		if *in.Public && !c.Public {
 			var confirmed bool
@@ -394,10 +416,10 @@ func (s *Store) UpdateCollection(ctx context.Context, userID, id int64, in domai
 	}
 	cover, _ := json.Marshal(c.Cover)
 	cmd, err := s.DB.Exec(ctx, `UPDATE collections SET title=$2, description=$3, public=$4,
-		expanded=$5, view=$6, sort=$7, color=$8, cover=$9::jsonb, parent_id=$10,
+		expanded=$5, view=$6, sort=$7, color=$8, cover=$9::jsonb, parent_id=$10, slug=$11,
 		updated_at=now(), version=version+1, last_action=nextval('last_action_seq')
 		WHERE id=$1`,
-		id, c.Title, c.Description, c.Public, c.Expanded, c.View, c.Sort, c.Color, string(cover), parent)
+		id, c.Title, c.Description, c.Public, c.Expanded, c.View, c.Sort, c.Color, string(cover), parent, c.Slug)
 	if err != nil {
 		return nil, err
 	}

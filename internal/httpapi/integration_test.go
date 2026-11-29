@@ -62,7 +62,7 @@ func integrationServer(t *testing.T) (*httptest.Server, *store.Store) {
 		CookieName: "boond_session", AllowedOrigins: []string{"http://localhost:8080"},
 		SessionTTL: 24 * time.Hour, MaxBodyBytes: 32 << 20, RateLimitPerMin: 10000,
 		StoragePath: t.TempDir(), MaxUploadBytes: 10 << 20, UserQuotaBytes: 100 << 20,
-		ExportMaxBytes: 10 << 20,
+		ExportMaxBytes: 10 << 20, AutoConfirmEmail: true,
 	}
 	ts := httptest.NewServer(New(cfg, st, slog.New(slog.NewTextHandler(io.Discard, nil))).Handler())
 	t.Cleanup(ts.Close)
@@ -185,6 +185,34 @@ func TestIntegrationHTTPSharingPublic(t *testing.T) {
 		"link": "https://example.com/nope", "collectionId": cid,
 	}); code != http.StatusForbidden {
 		t.Fatalf("viewer write status=%d", code)
+	}
+}
+
+func TestIntegrationHTTPSignupLogin(t *testing.T) {
+	ts, _ := integrationServer(t)
+	c := newClient(t, ts.URL)
+	signup := c.do("POST", "/v1/auth/email/signup", map[string]any{
+		"name": "newuser", "email": "new@example.com", "password": "password123",
+	}, http.StatusOK)
+	if signup["user"].(map[string]any)["emailConfirmed"] != true {
+		t.Fatalf("auto-confirm failed: %+v", signup)
+	}
+	c.do("POST", "/v1/auth/email/login", map[string]any{"email": "NEW@example.com", "password": "password123"}, http.StatusOK)
+	user := c.do("GET", "/v1/user", nil, http.StatusOK)
+	if user["user"].(map[string]any)["name"] != "newuser" {
+		t.Fatalf("user=%+v", user)
+	}
+	created := c.do("POST", "/v1/collection", map[string]any{"title": "Public", "public": true}, http.StatusOK)
+	if !created["item"].(map[string]any)["public"].(bool) {
+		t.Fatalf("public collection failed: %+v", created)
+	}
+	res, err := http.Get(ts.URL + "/p/newuser/public")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("public page status=%d", res.StatusCode)
 	}
 }
 

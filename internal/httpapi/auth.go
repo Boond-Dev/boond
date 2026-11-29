@@ -119,15 +119,15 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Email == "" || req.Email == "0" {
-		s.fail(w, r, domain.Validation("email", "email required"))
+		s.fail(w, r, domain.NewError(http.StatusBadRequest, "email_required", "email is required"))
 		return
 	}
 	if _, err := mail.ParseAddress(req.Email); err != nil {
 		s.fail(w, r, domain.Validation("email", "invalid email"))
 		return
 	}
-	if len(req.Password) < 8 {
-		s.fail(w, r, domain.Validation("password", "password must be at least 8 characters"))
+	if len(req.Password) < 8 || len(req.Password) > 256 {
+		s.fail(w, r, domain.Validation("password", "password must be 8–256 characters"))
 		return
 	}
 	hash, err := auth.HashPassword(req.Password)

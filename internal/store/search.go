@@ -249,6 +249,13 @@ func ptrBool(p *bool) bool {
 	return *p
 }
 
+func nullInt64(n int64) any {
+	if n <= 0 {
+		return nil
+	}
+	return n
+}
+
 func ptrInt64(p *int64) int64 {
 	if p == nil {
 		return 0

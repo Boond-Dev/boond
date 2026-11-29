@@ -292,20 +292,36 @@ func (s *Store) UpdateRaindrop(ctx context.Context, userID, id int64, in domain.
 	if in.Reminder != nil {
 		current.Reminder = in.Reminder
 	}
+	trashedFrom := current.TrashedFrom
 	if in.Removed != nil && *in.Removed {
+		if current.CollectionID > 0 {
+			trashedFrom = current.CollectionID
+		}
 		current.Removed = true
 		current.CollectionID = -99
 		current.Collection = domain.Ref{ID: -99}
 	}
 	if in.Removed != nil && !*in.Removed && current.CollectionID == -99 {
 		current.Removed = false
-		if current.TrashedFrom > 0 {
-			current.CollectionID = current.TrashedFrom
+		if trashedFrom > 0 {
+			current.CollectionID = trashedFrom
 		} else {
 			current.CollectionID = -1
 		}
+		trashedFrom = 0
 		current.Collection = domain.Ref{ID: current.CollectionID}
 	}
+	if in.CollectionID != nil {
+		if *in.CollectionID == -99 {
+			if oldCollection > 0 {
+				trashedFrom = oldCollection
+			}
+		} else if *in.CollectionID > 0 {
+			trashedFrom = 0
+		}
+		current.Removed = current.CollectionID == -99
+	}
+	current.Removed = current.CollectionID == -99
 	effectiveTags := current.Tags
 	if in.Tags != nil {
 		effectiveTags = *in.Tags
@@ -324,12 +340,12 @@ func (s *Store) UpdateRaindrop(ctx context.Context, userID, id int64, in domain.
 		_, err := tx.Exec(ctx, `UPDATE raindrops SET collection_id=$2, owner_id=$3, title=$4,
 			excerpt=$5, note=$6, link=$7, canonical_url=$8, duplicate_key=$9, domain=$10,
 			type=$11, cover=$12, media=$13::jsonb, important=$14, removed=$15,
-			order_index=$16, reminder_at=$17, updated_at=now()`+duplicateClause+`
+			order_index=$16, reminder_at=$17, trashed_from_collection_id=$18, updated_at=now()`+duplicateClause+`
 			WHERE id=$1 AND deleted_at IS NULL`,
 			id, current.CollectionID, current.User.ID, current.Title, current.Excerpt,
 			current.Note, norm.Link, norm.Link, norm.DuplicateKey, norm.Domain, current.Type,
 			nullString(current.Cover), string(mediaJSON), current.Important, current.CollectionID == -99,
-			current.Order, reminder)
+			current.Order, reminder, nullInt64(trashedFrom))
 		if err != nil {
 			return err
 		}

@@ -34,6 +34,21 @@ specification effort. Update it before each commit. Newest entries go at the top
 
 ## Log
 
+### 2026-11-29 — Core auth and collection hardening
+
+- Added self-host email auto-confirm, signup email-required error code, password bounds,
+  bootstrap confirmation, and unique-username/email conflict mapping.
+- Added collection slug updates, insert-position shifting, color/cover validation,
+  publish-time email verification, and group payload validation.
+- Fixed trash/restore transitions (including `collectionId:-99` and
+  `removed` toggles) to preserve `trashedFrom`, clear duplicates on link change, and
+  avoid invalid `removed`/`collection_id` combinations.
+- Added `ids` selection to raindrop lists, ETag/304 on the extension link cache, and
+  blob/quota cleanup on permanent and empty-trash deletion.
+- Added nested tag/filter scopes and aggregate tags by name across shared owners.
+- Added a signup → auto-confirm → login → public-page integration test.
+- Docker image runs as nonroot with a writable `/data` and builds both target arches.
+
 ### 2026-11-29 — Core collaboration hardening and container workflow
 
 - Fixed shared-collection roots: a collection shared directly is now a root for the

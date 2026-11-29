@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
+	"strings"
 	"time"
 
 	"github.com/driftywinds/boond/internal/domain"
@@ -14,6 +16,8 @@ import (
 )
 
 const defaultConfig = `{"lang":"en","last_collection":0,"raindrops_sort":"-created","raindrops_hide":[],"raindrops_grid_cover_size":2,"raindrops_list_cover_size":1,"raindrops_list_cover_right":false,"raindrops_click":"new_tab","raindrops_buttons":[],"raindrops_search_by_score":true,"raindrops_search_incollection":false,"filters_hide":false,"tags_sort":"_id","tags_hide":false,"default_collection_view":"list","nested_view_legacy":false,"font_size":0,"font_color":"","font_family":"","broken_level":"default","add_default_collection":0,"add_auto_save":false,"mobile_add_auto_save":false,"browser_extension_mode":"clipper","acknowledge":[],"ai_suggestions":true,"ai_assistant":false}`
+
+var groupIDRe = regexp.MustCompile(`^g[0-9]+$`)
 
 const userColumns = `u.id, u.username::text, u.full_name, u.email::text, u.email_md5, u.email_confirmed,
 	coalesce(u.password_hash,''), coalesce(u.avatar,''), u.pro, u.pro_expire, u.config,
@@ -198,6 +202,10 @@ func (s *Store) SaveUser(ctx context.Context, u *domain.User) error {
 		return domain.NotFound("user not found")
 	}
 	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return domain.Conflict("username or email already exists")
+		}
 		return err
 	}
 	u.LastUpdate = domain.NewTime(updated)
@@ -265,6 +273,28 @@ func (s *Store) groupCollectionIDs(ctx context.Context, groupID string) ([]int64
 }
 
 func (s *Store) ReplaceGroups(ctx context.Context, userID int64, groups []domain.Group) error {
+	if len(groups) > 20 {
+		return domain.Validation("groups", "too many groups")
+	}
+	seen := map[string]bool{}
+	for i, g := range groups {
+		if g.ID == "" {
+			g.ID = fmt.Sprintf("g%d", i+1)
+		}
+		if !groupIDRe.MatchString(g.ID) {
+			return domain.Validation("groups", "invalid group id")
+		}
+		if seen[g.ID] {
+			return domain.Validation("groups", "duplicate group id")
+		}
+		seen[g.ID] = true
+		if strings.TrimSpace(g.Title) == "" || len([]rune(g.Title)) > 1000 {
+			return domain.Validation("groups", "invalid group title")
+		}
+		if len(g.Collections) > 10000 {
+			return domain.Validation("groups", "too many collections")
+		}
+	}
 	return s.InTx(ctx, func(tx pgx.Tx) error {
 		if groups == nil {
 			groups = []domain.Group{}
