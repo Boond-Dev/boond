@@ -1,0 +1,20 @@
+# Reverse-engineering checkouts and build output (not part of Boond)
+_refs/
+*.exe
+*.test
+*.out
+dist/
+bin/
+coverage/
+.env
+.env.*
+!.env.example
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
