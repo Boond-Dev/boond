@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/driftywinds/boond/internal/auth"
+	"github.com/driftywinds/boond/internal/blob"
 	"github.com/driftywinds/boond/internal/config"
 	"github.com/driftywinds/boond/internal/domain"
 	"github.com/driftywinds/boond/internal/platform"
@@ -31,6 +32,7 @@ const (
 type Server struct {
 	cfg     config.Config
 	store   *store.Store
+	blobs   *blob.Local
 	log     *slog.Logger
 	router  http.Handler
 	limiter *limiter
@@ -52,6 +54,13 @@ func New(cfg config.Config, st *store.Store, log *slog.Logger) *Server {
 		log = slog.Default()
 	}
 	s := &Server{cfg: cfg, store: st, log: log, limiter: &limiter{windows: map[string]*window{}, limit: cfg.RateLimitPerMin}}
+	if cfg.StoragePath != "" {
+		if b, err := blob.NewLocal(cfg.StoragePath); err == nil {
+			s.blobs = b
+		} else {
+			log.Error("storage disabled", "error", err, "path", cfg.StoragePath)
+		}
+	}
 	s.router = s.routes()
 	return s
 }
@@ -74,6 +83,7 @@ func (s *Server) routes() http.Handler {
 	r.Get("/version", s.version)
 	r.Get("/robots.txt", s.robots)
 	r.Get("/sitemap.xml", s.sitemap)
+	r.Get("/media/*", s.media)
 
 	r.Get("/p/{username}/{slug}", s.publicCollection)
 	r.Get("/p/{username}/{slug}/share", s.publicCollection)
@@ -147,8 +157,8 @@ func (s *Server) userRoutes(r chi.Router) {
 	r.Post("/send_email_confirm", s.sendEmailConfirm)
 	r.Get("/remove", s.removeAccountPage)
 	r.Post("/remove", s.removeAccount)
-	r.Put("/avatar", s.notImplemented("avatars are not implemented yet"))
-	r.Post("/avatar", s.notImplemented("avatars are not implemented yet"))
+	r.Put("/avatar", s.uploadAvatar)
+	r.Post("/avatar", s.uploadAvatar)
 	r.Post("/connect/fcm_device", s.fcmDevice)
 	r.Get("/connect/{provider}", s.connectProvider)
 	r.Get("/connect/{provider}/revoke", s.connectProvider)
@@ -180,7 +190,7 @@ func (s *Server) collectionRoutes(r chi.Router) {
 	r.Put("/{id}/sharing/{userId}", s.sharingUpdateUser)
 	r.Delete("/{id}/sharing/{userId}", s.sharingRemoveUser)
 	r.Post("/{id}/join", s.joinCollection)
-	r.Put("/{id}/cover", s.notImplemented("cover uploads are not implemented yet"))
+	r.Put("/{id}/cover", s.uploadCollectionCover)
 }
 
 func (s *Server) raindropsRoutes(r chi.Router) {
@@ -197,13 +207,13 @@ func (s *Server) raindropsRoutes(r chi.Router) {
 func (s *Server) raindropRoutes(r chi.Router) {
 	r.Post("/", s.createRaindrop)
 	r.Post("/suggest", s.suggest)
-	r.Put("/file", s.notImplemented("file uploads are not implemented yet"))
+	r.Put("/file", s.uploadFile)
 	r.Get("/preview/{id}", s.preview)
 	r.Get("/{id}", s.getRaindrop)
 	r.Put("/{id}", s.updateRaindrop)
 	r.Delete("/{id}", s.deleteRaindrop)
-	r.Put("/{id}/cover", s.notImplemented("cover uploads are not implemented yet"))
-	r.Get("/{id}/file", s.notImplemented("file downloads are not implemented yet"))
+	r.Put("/{id}/cover", s.uploadRaindropCover)
+	r.Get("/{id}/file", s.downloadFile)
 	r.Get("/{id}/cache", s.notImplemented("web archive is not implemented yet"))
 	r.Get("/{id}/suggest", s.suggest)
 	r.Get("/{id}/highlights.txt", s.notImplemented("highlight export is not implemented yet"))

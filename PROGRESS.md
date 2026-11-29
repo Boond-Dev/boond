@@ -9,13 +9,13 @@ specification effort. Update it before each commit. Newest entries go at the top
 - Core server and collaboration slice are implemented and passing embedded-Postgres
   integration tests: config, schema, cookie auth, users, collections, raindrops,
   tags, filters, basic search, sharing roles/invites, public pages, and RSS.
-- Next: uploads/files/covers and OAuth clients/tokens.
+- Next: OAuth clients/tokens, then imports/exports and backups.
 
 ## Next
 
 - Implement OAuth clients/tokens and authorization-code/test-token flows.
-- Implement uploads, covers/avatars, files, and web archive.
 - Implement import/export and backups.
+- Implement global highlights, recent searches, collection merge, and archive.
 - Resolve the remaining protocol unknowns with a disposable live-account probe.
 - Build the client compatibility patch only after the server passes contract tests.
 
@@ -33,6 +33,17 @@ specification effort. Update it before each commit. Newest entries go at the top
   Pro-feature policy, client compatibility, and open questions.
 
 ## Log
+
+### 2026-11-29 — Uploads, files, covers, avatars
+
+- Added `internal/blob` filesystem store with traversal-safe keys, size limits,
+  atomic put/cleanup, and unit tests.
+- Added `PUT /raindrop/file`, `GET /raindrop/{id}/file`, raindrop/collection cover
+  uploads, avatar upload, and `/media/*` for public covers/avatars.
+- Added file metadata (`file_json`), quota accounting, MIME sniffing, filename
+  sanitization, and attachment/inline serving.
+- Added an HTTP integration test covering upload, byte-for-byte download, avatar
+  fetch, and collection cover.
 
 ### 2026-11-29 — Sharing and public pages
 

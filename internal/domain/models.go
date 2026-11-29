@@ -183,6 +183,7 @@ type File struct {
 	Name string `json:"name"`
 	Size int64  `json:"size"`
 	Type string `json:"type"`
+	Key  string `json:"key,omitempty"`
 }
 
 type Reminder struct {

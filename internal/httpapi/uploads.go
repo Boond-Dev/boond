@@ -1,0 +1,357 @@
+package httpapi
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"mime"
+	"net/http"
+	"path"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/driftywinds/boond/internal/domain"
+	"github.com/driftywinds/boond/internal/platform"
+)
+
+const maxImageBytes = 10 << 20
+
+func (s *Server) uploadFile(w http.ResponseWriter, r *http.Request) {
+	u, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
+	if s.blobs == nil {
+		s.fail(w, r, domain.Internal(errors.New("storage is not configured")))
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, s.cfg.MaxUploadBytes+(2<<20))
+	if err := r.ParseMultipartForm(16 << 20); err != nil {
+		s.fail(w, r, domain.NewError(http.StatusRequestEntityTooLarge, "file_size_limit", "File size limit"))
+		return
+	}
+	defer r.MultipartForm.RemoveAll()
+	fh, header, err := r.FormFile("file")
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"result": false, "error": -1, "errorMessage": "no file"})
+		return
+	}
+	defer fh.Close()
+	if header.Size > s.cfg.MaxUploadBytes {
+		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{"result": false, "error": "file_size_limit", "errorMessage": "File size limit"})
+		return
+	}
+	used, quota, err := s.store.FileUsage(r.Context(), u.ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if used+header.Size > quota {
+		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{"result": false, "error": "file_size_limit", "errorMessage": "File size limit"})
+		return
+	}
+	head := make([]byte, 512)
+	n, _ := io.ReadFull(fh, head)
+	head = head[:n]
+	ct := http.DetectContentType(head)
+	if !allowedUploadType(ct) {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"result": false, "error": "file_invalid", "errorMessage": "File is invalid"})
+		return
+	}
+	if _, err := fh.Seek(0, io.SeekStart); err != nil {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"result": false, "error": "file_invalid", "errorMessage": "File is invalid"})
+		return
+	}
+	collectionID := int64(-1)
+	if raw := r.FormValue("collectionId"); raw != "" {
+		if id, err := parseNumericID(raw); err == nil {
+			collectionID = id
+		}
+	}
+	name := sanitizeFilename(header.Filename)
+	if name == "" {
+		name = "file"
+	}
+	key := fmt.Sprintf("files/%d/%s/%s", u.ID, platform.RandomToken(8), name)
+	if _, err := s.blobs.Put(key, fh, s.cfg.MaxUploadBytes); err != nil {
+		if strings.Contains(strings.ToLower(err.Error()), "limit") {
+			writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{"result": false, "error": "file_size_limit", "errorMessage": "File size limit"})
+			return
+		}
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"result": false, "error": "file_invalid", "errorMessage": "File is invalid"})
+		return
+	}
+	title := strings.TrimSpace(r.FormValue("title"))
+	if title == "" {
+		title = name
+	}
+	typ := fileRaindropType(ct)
+	placeholder := s.cfg.APIURL.String() + "/file/" + platform.RandomToken(8)
+	item, err := s.store.CreateRaindrop(r.Context(), u.ID, domain.RaindropInput{
+		Link:         &placeholder,
+		Title:        &title,
+		CollectionID: &collectionID,
+		Type:         &typ,
+	})
+	if err != nil {
+		_ = s.blobs.Delete(key)
+		s.fail(w, r, err)
+		return
+	}
+	link := strings.TrimRight(s.cfg.APIURL.String(), "/") + fmt.Sprintf("/v1/raindrop/%d/file", item.ID)
+	meta := domain.File{Name: name, Size: header.Size, Type: ct, Key: key}
+	if err := s.store.SetRaindropFile(r.Context(), u.ID, item.ID, meta, link); err != nil {
+		_ = s.blobs.Delete(key)
+		s.fail(w, r, err)
+		return
+	}
+	_ = s.store.AddFileUsage(r.Context(), u.ID, header.Size)
+	fresh, err := s.store.GetRaindrop(r.Context(), u.ID, item.ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"result": true, "item": fresh})
+}
+
+func (s *Server) uploadRaindropCover(w http.ResponseWriter, r *http.Request) {
+	u, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
+	id, err := parseID(r, "id")
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	url, err := s.saveImage(w, r, u.ID, "covers/raindrop", fmt.Sprint(id), "cover")
+	if err != nil {
+		writeUploadImageError(w, err)
+		return
+	}
+	item, err := s.store.SetRaindropCover(r.Context(), u.ID, id, url)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"result": true, "item": item})
+}
+
+func (s *Server) uploadCollectionCover(w http.ResponseWriter, r *http.Request) {
+	u, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
+	id, err := parseID(r, "id")
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	url, err := s.saveImage(w, r, u.ID, "covers/collection", fmt.Sprint(id), "cover")
+	if err != nil {
+		writeUploadImageError(w, err)
+		return
+	}
+	c, err := s.store.SetCollectionCover(r.Context(), u.ID, id, url)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"result": true, "item": c})
+}
+
+func (s *Server) uploadAvatar(w http.ResponseWriter, r *http.Request) {
+	u, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
+	url, err := s.saveImage(w, r, u.ID, "avatars", fmt.Sprint(u.ID), "avatar")
+	if err != nil {
+		writeUploadImageError(w, err)
+		return
+	}
+	u.Avatar = url
+	if err := s.store.SaveUser(r.Context(), u); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"result": true, "item": url})
+}
+
+func (s *Server) saveImage(w http.ResponseWriter, r *http.Request, userID int64, prefix, id, field string) (string, error) {
+	if s.blobs == nil {
+		return "", errors.New("storage is not configured")
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxImageBytes+(1<<20))
+	if err := r.ParseMultipartForm(8 << 20); err != nil {
+		return "", errImageTooLarge
+	}
+	defer r.MultipartForm.RemoveAll()
+	fh, header, err := r.FormFile(field)
+	if err != nil {
+		return "", errNoImage
+	}
+	defer fh.Close()
+	if header.Size > maxImageBytes {
+		return "", errImageTooLarge
+	}
+	head := make([]byte, 512)
+	n, _ := io.ReadFull(fh, head)
+	head = head[:n]
+	ct := http.DetectContentType(head)
+	ext := imageExt(ct)
+	if ext == "" {
+		return "", errImageInvalid
+	}
+	if _, err := fh.Seek(0, io.SeekStart); err != nil {
+		return "", errImageInvalid
+	}
+	key := fmt.Sprintf("%s/%d/%s/%s%s", prefix, userID, id, platform.RandomToken(8), ext)
+	if _, err := s.blobs.Put(key, fh, maxImageBytes); err != nil {
+		return "", errImageInvalid
+	}
+	return strings.TrimRight(s.cfg.MediaURL.String(), "/") + "/" + key, nil
+}
+
+var (
+	errNoImage       = errors.New("no image")
+	errImageTooLarge = errors.New("image too large")
+	errImageInvalid  = errors.New("image invalid")
+)
+
+func writeUploadImageError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, errNoImage):
+		writeJSON(w, http.StatusBadRequest, map[string]any{"result": false, "error": -1, "errorMessage": "no file"})
+	case errors.Is(err, errImageTooLarge):
+		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{"result": false, "error": "file_size_limit", "errorMessage": "File size limit"})
+	default:
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"result": false, "error": "file_invalid", "errorMessage": "File is invalid"})
+	}
+}
+
+func (s *Server) downloadFile(w http.ResponseWriter, r *http.Request) {
+	u, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
+	id, err := parseID(r, "id")
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	item, err := s.store.GetRaindrop(r.Context(), u.ID, id)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if item.File == nil || item.File.Key == "" || s.blobs == nil {
+		s.fail(w, r, domain.NotFound("file not found"))
+		return
+	}
+	f, size, err := s.blobs.Open(item.File.Key)
+	if err != nil {
+		s.fail(w, r, domain.NotFound("file not found"))
+		return
+	}
+	defer f.Close()
+	w.Header().Set("Content-Type", item.File.Type)
+	w.Header().Set("Content-Disposition", contentDisposition(item.File.Name, r.URL.Query().Has("download")))
+	w.Header().Set("Cache-Control", "private, max-age=60")
+	http.ServeContent(w, r, item.File.Name, time.Time{}, io.NewSectionReader(f, 0, size))
+}
+
+func (s *Server) media(w http.ResponseWriter, r *http.Request) {
+	if s.blobs == nil {
+		http.NotFound(w, r)
+		return
+	}
+	key := strings.TrimPrefix(pathParam(r, "*"), "/")
+	if !strings.HasPrefix(key, "covers/") && !strings.HasPrefix(key, "avatars/") {
+		http.NotFound(w, r)
+		return
+	}
+	f, size, err := s.blobs.Open(key)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer f.Close()
+	ct := mime.TypeByExtension(path.Ext(key))
+	if ct == "" {
+		ct = "application/octet-stream"
+	}
+	w.Header().Set("Content-Type", ct)
+	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	http.ServeContent(w, r, filepath.Base(key), time.Time{}, io.NewSectionReader(f, 0, size))
+}
+
+func allowedUploadType(ct string) bool {
+	if strings.HasPrefix(ct, "image/") {
+		return ct != "image/svg+xml"
+	}
+	if strings.HasPrefix(ct, "audio/") || strings.HasPrefix(ct, "video/") {
+		return true
+	}
+	switch ct {
+	case "application/pdf", "application/epub+zip", "application/zip",
+		"application/octet-stream", "text/plain", "application/json":
+		return true
+	}
+	return false
+}
+
+func fileRaindropType(ct string) string {
+	switch {
+	case strings.HasPrefix(ct, "image/"):
+		return "image"
+	case strings.HasPrefix(ct, "audio/"):
+		return "audio"
+	case strings.HasPrefix(ct, "video/"):
+		return "video"
+	case ct == "application/pdf", ct == "application/epub+zip":
+		return "document"
+	default:
+		return "document"
+	}
+}
+
+func imageExt(ct string) string {
+	switch ct {
+	case "image/jpeg":
+		return ".jpg"
+	case "image/png":
+		return ".png"
+	case "image/gif":
+		return ".gif"
+	case "image/webp":
+		return ".webp"
+	}
+	return ""
+}
+
+func sanitizeFilename(name string) string {
+	name = filepath.Base(strings.ReplaceAll(name, "\\", "/"))
+	var b strings.Builder
+	for _, r := range name {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '.' || r == '-' || r == '_' {
+			b.WriteRune(r)
+		}
+	}
+	out := strings.Trim(b.String(), ".")
+	if len(out) > 120 {
+		ext := filepath.Ext(out)
+		out = out[:120-len(ext)] + ext
+	}
+	return out
+}
+
+func contentDisposition(name string, attachment bool) string {
+	disp := "inline"
+	if attachment {
+		disp = "attachment"
+	}
+	quoted := strings.ReplaceAll(name, `"`, "")
+	return fmt.Sprintf(`%s; filename="%s"`, disp, quoted)
+}

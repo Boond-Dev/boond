@@ -5,10 +5,12 @@ package httpapi
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
+	"mime/multipart"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -51,10 +53,12 @@ func integrationServer(t *testing.T) (*httptest.Server, *store.Store) {
 		t.Fatal(err)
 	}
 	public, _ := url.Parse("http://localhost:8080")
+	media, _ := url.Parse("http://localhost:8080/media")
 	cfg := config.Config{
-		PublicURL: public, APIURL: public, AppURL: public, MediaURL: public,
+		PublicURL: public, APIURL: public, AppURL: public, MediaURL: media,
 		CookieName: "boond_session", AllowedOrigins: []string{"http://localhost:8080"},
 		SessionTTL: 24 * time.Hour, MaxBodyBytes: 32 << 20, RateLimitPerMin: 10000,
+		StoragePath: t.TempDir(), MaxUploadBytes: 10 << 20, UserQuotaBytes: 100 << 20,
 	}
 	ts := httptest.NewServer(New(cfg, st, slog.New(slog.NewTextHandler(io.Discard, nil))).Handler())
 	t.Cleanup(ts.Close)
@@ -177,6 +181,90 @@ func TestIntegrationHTTPSharingPublic(t *testing.T) {
 	}); code != http.StatusForbidden {
 		t.Fatalf("viewer write status=%d", code)
 	}
+}
+
+func TestIntegrationHTTPUploads(t *testing.T) {
+	ts, st := integrationServer(t)
+	hash, _ := auth.HashPassword("password123")
+	if _, err := st.CreateUser(context.Background(), "uploader", "uploader@example.com", "Uploader", hash, 100<<20); err != nil {
+		t.Fatal(err)
+	}
+	c := newClient(t, ts.URL)
+	c.do("POST", "/v1/auth/email/login", map[string]any{"email": "uploader", "password": "password123"}, http.StatusOK)
+	created := c.do("POST", "/v1/collection", map[string]any{"title": "Files"}, http.StatusOK)
+	cid := fmt.Sprint(int64(created["item"].(map[string]any)["_id"].(float64)))
+	png := mustPNG(t)
+
+	item := c.upload("/v1/raindrop/file", "file", "pixel.png", png, map[string]string{"collectionId": cid})
+	fileMeta, _ := item["item"].(map[string]any)["file"].(map[string]any)
+	if fileMeta == nil {
+		t.Fatalf("missing file metadata: %+v", item)
+	}
+	id := int64(item["item"].(map[string]any)["_id"].(float64))
+	req, _ := http.NewRequest(http.MethodGet, fmt.Sprintf("%s/v1/raindrop/%d/file", ts.URL, id), nil)
+	res, err := c.http.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if res.StatusCode != http.StatusOK || !bytes.Equal(got, png) {
+		t.Fatalf("file status=%d bytes=%d", res.StatusCode, len(got))
+	}
+
+	avatar := c.upload("/v1/user/avatar", "avatar", "avatar.png", png, nil)
+	avatarURL, _ := avatar["item"].(string)
+	u, _ := url.Parse(avatarURL)
+	res, err = http.Get(ts.URL + u.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("avatar status=%d", res.StatusCode)
+	}
+
+	cover := c.upload("/v1/collection/"+cid+"/cover", "cover", "cover.png", png, nil)
+	coverArr, _ := cover["item"].(map[string]any)["cover"].([]any)
+	if len(coverArr) != 1 {
+		t.Fatalf("cover=%+v", cover)
+	}
+}
+
+func mustPNG(t *testing.T) []byte {
+	t.Helper()
+	b, err := base64.StdEncoding.DecodeString("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p9sAAAAASUVORK5CYII=")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+func (c *client) upload(path, field, filename string, data []byte, fields map[string]string) map[string]any {
+	c.t.Helper()
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	for k, v := range fields {
+		_ = mw.WriteField(k, v)
+	}
+	part, _ := mw.CreateFormFile(field, filename)
+	_, _ = part.Write(data)
+	_ = mw.Close()
+	req, _ := http.NewRequest(http.MethodPut, c.base+path, &buf)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	req.Header.Set("Origin", "http://localhost:8080")
+	res, err := c.http.Do(req)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	defer res.Body.Close()
+	raw, _ := io.ReadAll(res.Body)
+	if res.StatusCode != http.StatusOK {
+		c.t.Fatalf("upload %s: status=%d body=%s", path, res.StatusCode, raw)
+	}
+	var out map[string]any
+	_ = json.Unmarshal(raw, &out)
+	return out
 }
 
 func TestIntegrationHTTPFlow(t *testing.T) {

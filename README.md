@@ -102,12 +102,13 @@ Database migrations are embedded in the binary and applied by `serve` unless
   token acceptance, access levels.
 - Public pages: descendant inheritance, HTML with canonical/OG metadata, embed mode,
   RSS, JSON mode, public-only projection.
+- Uploads: files, raindrop/collection covers, avatars, local blob storage, MIME
+  checks, quotas, and authenticated file downloads.
 - Embedded PostgreSQL migration and embedded-Postgres integration tests.
 
 Still stubbed (explicit `501`): TFA, social/JWT desktop handoff, OAuth clients/tokens,
-uploads/files/covers, web archive, imports/exports, reminders, backups, backups
-download, and global highlights. These are the next milestones in
-[`PROGRESS.md`](PROGRESS.md).
+web archive, imports/exports, reminders, backups, backups download, and global
+highlights. These are the next milestones in [`PROGRESS.md`](PROGRESS.md).
 
 ## Reference repositories
 
