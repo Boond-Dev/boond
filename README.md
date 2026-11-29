@@ -98,11 +98,15 @@ Database migrations are embedded in the binary and applied by `serve` unless
 - Nested collection CRUD, roots/all/children, bulk expand/view/sort, clean, lastAction.
 - Raindrop CRUD, list/paging/sort/basic search, batch update/delete, trash/restore,
   link list, duplicates lookup, preview, tags, filters.
+- Sharing: collaborators, reusable/per-email invitations, role changes, leave/remove,
+  token acceptance, access levels.
+- Public pages: descendant inheritance, HTML with canonical/OG metadata, embed mode,
+  RSS, JSON mode, public-only projection.
 - Embedded PostgreSQL migration and embedded-Postgres integration tests.
 
 Still stubbed (explicit `501`): TFA, social/JWT desktop handoff, OAuth clients/tokens,
-sharing/public pages, uploads/files/covers, web archive, imports/exports, reminders,
-backups, backups download, and global highlights. These are the next milestones in
+uploads/files/covers, web archive, imports/exports, reminders, backups, backups
+download, and global highlights. These are the next milestones in
 [`PROGRESS.md`](PROGRESS.md).
 
 ## Reference repositories

@@ -160,6 +160,90 @@ func TestIntegrationCoreFlow(t *testing.T) {
 	}
 }
 
+func TestIntegrationSharingAndPublic(t *testing.T) {
+	st := testStore(t)
+	ctx := context.Background()
+	owner, err := st.CreateUser(ctx, "owner", "owner@example.com", "Owner", "", 100<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	member, err := st.CreateUser(ctx, "member", "member@example.com", "Member", "", 100<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.DB.Exec(ctx, `UPDATE users SET email_confirmed=TRUE WHERE id=$1`, owner.ID); err != nil {
+		t.Fatal(err)
+	}
+	c, err := st.CreateCollection(ctx, owner.ID, domain.CollectionInput{Title: strptr("Shared")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, token, err := st.CreateInvite(ctx, owner.ID, c.ID, "member", nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined, role, err := st.JoinByToken(ctx, member.ID, token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if joined != c.ID || role != "member" {
+		t.Fatalf("joined=%d role=%s", joined, role)
+	}
+	shared, err := st.GetCollection(ctx, member.ID, c.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if shared.Access.Level != 3 {
+		t.Fatalf("access=%+v", shared.Access)
+	}
+	if _, err := st.CreateRaindrop(ctx, member.ID, domain.RaindropInput{
+		Link: strptr("https://example.com/shared"), CollectionID: &c.ID,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ownerList, _, err := st.ListRaindrops(ctx, owner.ID, c.ID, "", "-created", 0, 50, false)
+	if err != nil || len(ownerList) != 1 {
+		t.Fatalf("owner list len=%d err=%v", len(ownerList), err)
+	}
+
+	if err := st.UpdateShareRole(ctx, owner.ID, c.ID, member.ID, "viewer"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CreateRaindrop(ctx, member.ID, domain.RaindropInput{
+		Link: strptr("https://example.com/nope"), CollectionID: &c.ID,
+	}); err == nil {
+		t.Fatal("viewer was able to write")
+	}
+	items, err := st.SharingList(ctx, owner.ID, c.ID)
+	if err != nil || len(items) != 1 || items[0].Role != "viewer" {
+		t.Fatalf("sharing=%+v err=%v", items, err)
+	}
+
+	public, err := st.UpdateCollection(ctx, owner.ID, c.ID, domain.CollectionInput{Public: boolptr(true)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !public.Public {
+		t.Fatal("not public")
+	}
+	data, err := st.FindPublicCollection(ctx, "owner", fmt.Sprintf("%s-%d", public.Slug, public.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.PublicItems(ctx, data, 0, 30, "-created", ""); err != nil {
+		t.Fatal(err)
+	}
+	if len(data.Items) != 1 {
+		t.Fatalf("public items=%d", len(data.Items))
+	}
+	if err := st.Unshare(ctx, member.ID, c.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.GetCollection(ctx, member.ID, c.ID); err == nil {
+		t.Fatal("member still has access")
+	}
+}
+
 func boolptr(v bool) *bool { return &v }
 
 func TestIntegrationDeleteCollectionTrashesItems(t *testing.T) {

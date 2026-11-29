@@ -75,6 +75,16 @@ func (s *Server) routes() http.Handler {
 	r.Get("/robots.txt", s.robots)
 	r.Get("/sitemap.xml", s.sitemap)
 
+	r.Get("/p/{username}/{slug}", s.publicCollection)
+	r.Get("/p/{username}/{slug}/share", s.publicCollection)
+	r.Get("/p/{username}/{slug}/feed", s.publicFeed)
+	r.Get("/p/{username}/{slug}/view/{view}", s.publicCollection)
+	r.Get("/{username}/{slug}/share", s.publicCollection)
+	r.Get("/{username}/{slug}/feed", s.publicFeed)
+	r.Get("/{username}/{slug}/view/{view}", s.publicCollection)
+	r.Get("/{username}/{slug}", s.publicCollection)
+	r.Get("/{slug}", s.publicCollectionHost)
+
 	r.Route("/v1", s.apiRoutes)
 	r.Route("/rest/v1", s.apiRoutes)
 	r.NotFound(func(w http.ResponseWriter, r *http.Request) {
@@ -100,6 +110,7 @@ func (s *Server) apiRoutes(r chi.Router) {
 	r.Route("/raindrop", s.raindropRoutes)
 	r.Route("/tags", s.tagsRoutes)
 	r.Get("/tag", s.legacyTagDelete)
+	r.Get("/collaborators/join", s.joinByToken)
 	r.Route("/filters", s.filtersRoutes)
 	r.Route("/import", s.importRoutes)
 	r.Get("/backups", s.backupsList)
@@ -155,12 +166,6 @@ func (s *Server) collectionsRoutes(r chi.Router) {
 	r.Put("/merge", s.mergeCollections)
 	r.Put("/clean", s.cleanCollections)
 	r.Get("/{id}/lastAction", s.collectionLastAction)
-	r.Get("/{id}/sharing", s.notImplemented("collection sharing is not implemented yet"))
-	r.Post("/{id}/sharing", s.notImplemented("collection sharing is not implemented yet"))
-	r.Delete("/{id}/sharing", s.notImplemented("collection sharing is not implemented yet"))
-	r.Put("/{id}/sharing/{userId}", s.notImplemented("collection sharing is not implemented yet"))
-	r.Delete("/{id}/sharing/{userId}", s.notImplemented("collection sharing is not implemented yet"))
-	r.Put("/{id}/cover", s.notImplemented("cover uploads are not implemented yet"))
 }
 
 func (s *Server) collectionRoutes(r chi.Router) {
@@ -169,6 +174,13 @@ func (s *Server) collectionRoutes(r chi.Router) {
 	r.Put("/{id}", s.updateCollection)
 	r.Delete("/{id}", s.deleteCollection)
 	r.Get("/{id}/lastAction", s.collectionLastAction)
+	r.Get("/{id}/sharing", s.sharingList)
+	r.Post("/{id}/sharing", s.sharingInvite)
+	r.Delete("/{id}/sharing", s.sharingUnshare)
+	r.Put("/{id}/sharing/{userId}", s.sharingUpdateUser)
+	r.Delete("/{id}/sharing/{userId}", s.sharingRemoveUser)
+	r.Post("/{id}/join", s.joinCollection)
+	r.Put("/{id}/cover", s.notImplemented("cover uploads are not implemented yet"))
 }
 
 func (s *Server) raindropsRoutes(r chi.Router) {

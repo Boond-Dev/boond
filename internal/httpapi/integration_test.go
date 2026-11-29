@@ -72,6 +72,24 @@ func newClient(t *testing.T, base string) *client {
 	return &client{t: t, base: base, http: &http.Client{Jar: jar}}
 }
 
+func (c *client) status(method, path string, body any) int {
+	c.t.Helper()
+	var rdr io.Reader
+	if body != nil {
+		b, _ := json.Marshal(body)
+		rdr = bytes.NewReader(b)
+	}
+	req, _ := http.NewRequest(method, c.base+path, rdr)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Origin", "http://localhost:8080")
+	res, err := c.http.Do(req)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	res.Body.Close()
+	return res.StatusCode
+}
+
 func (c *client) do(method, path string, body any, want int) map[string]any {
 	c.t.Helper()
 	var rdr io.Reader
@@ -94,6 +112,71 @@ func (c *client) do(method, path string, body any, want int) map[string]any {
 	var out map[string]any
 	_ = json.Unmarshal(raw, &out)
 	return out
+}
+
+func TestIntegrationHTTPSharingPublic(t *testing.T) {
+	ts, st := integrationServer(t)
+	hash, _ := auth.HashPassword("password123")
+	owner, err := st.CreateUser(context.Background(), "owner", "owner@example.com", "Owner", hash, 100<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.DB.Exec(context.Background(), `UPDATE users SET email_confirmed=TRUE WHERE id=$1`, owner.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CreateUser(context.Background(), "viewer", "viewer@example.com", "Viewer", hash, 100<<20); err != nil {
+		t.Fatal(err)
+	}
+	ownerClient := newClient(t, ts.URL)
+	ownerClient.do("POST", "/v1/auth/email/login", map[string]any{"email": "owner", "password": "password123"}, http.StatusOK)
+	created := ownerClient.do("POST", "/v1/collection", map[string]any{"title": "Public Work"}, http.StatusOK)
+	cid := int64(created["item"].(map[string]any)["_id"].(float64))
+	ownerClient.do("PUT", fmt.Sprintf("/v1/collection/%d", cid), map[string]any{"public": true}, http.StatusOK)
+	ownerClient.do("POST", "/v1/raindrop", map[string]any{
+		"link": "https://example.com/public", "title": "Public drop", "collectionId": cid,
+	}, http.StatusOK)
+
+	// Public page and RSS are anonymous.
+	res, err := http.Get(ts.URL + "/p/owner/public-work")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if res.StatusCode != http.StatusOK || !strings.Contains(string(page), "Public drop") {
+		t.Fatalf("public page status=%d body=%s", res.StatusCode, page)
+	}
+	res, err = http.Get(ts.URL + "/p/owner/public-work/feed")
+	if err != nil {
+		t.Fatal(err)
+	}
+	feed, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if res.StatusCode != http.StatusOK || !strings.Contains(string(feed), "<rss") {
+		t.Fatalf("feed status=%d body=%s", res.StatusCode, feed)
+	}
+
+	invite := ownerClient.do("POST", fmt.Sprintf("/v1/collection/%d/sharing", cid), map[string]any{"role": "viewer"}, http.StatusOK)
+	link, _ := invite["link"].(string)
+	if !strings.Contains(link, "/join/") {
+		t.Fatalf("invite link=%q", link)
+	}
+	token := link[strings.LastIndex(link, "/")+1:]
+	viewerClient := newClient(t, ts.URL)
+	viewerClient.do("POST", "/v1/auth/email/login", map[string]any{"email": "viewer", "password": "password123"}, http.StatusOK)
+	joined := viewerClient.do("GET", "/v1/collaborators/join?token="+url.QueryEscape(token), nil, http.StatusOK)
+	if int64(joined["cId"].(float64)) != cid {
+		t.Fatalf("joined=%+v", joined)
+	}
+	all := viewerClient.do("GET", "/v1/collections/all", nil, http.StatusOK)
+	if len(all["items"].([]any)) == 0 {
+		t.Fatalf("shared collection not listed: %+v", all)
+	}
+	if code := viewerClient.status("POST", "/v1/raindrop", map[string]any{
+		"link": "https://example.com/nope", "collectionId": cid,
+	}); code != http.StatusForbidden {
+		t.Fatalf("viewer write status=%d", code)
+	}
 }
 
 func TestIntegrationHTTPFlow(t *testing.T) {

@@ -6,15 +6,14 @@ specification effort. Update it before each commit. Newest entries go at the top
 
 ## Now
 
-- First Go server vertical slice is implemented and passing embedded-Postgres
+- Core server and collaboration slice are implemented and passing embedded-Postgres
   integration tests: config, schema, cookie auth, users, collections, raindrops,
-  tags, filters, basic search.
-- Next: OAuth token auth, sharing/public pages, then uploads/files and import/export.
+  tags, filters, basic search, sharing roles/invites, public pages, and RSS.
+- Next: uploads/files/covers and OAuth clients/tokens.
 
 ## Next
 
-- Implement OAuth clients/tokens and bearer auth for the official clients.
-- Implement sharing (roles, invitations) and public collection pages/RSS.
+- Implement OAuth clients/tokens and authorization-code/test-token flows.
 - Implement uploads, covers/avatars, files, and web archive.
 - Implement import/export and backups.
 - Resolve the remaining protocol unknowns with a disposable live-account probe.
@@ -34,6 +33,18 @@ specification effort. Update it before each commit. Newest entries go at the top
   Pro-feature policy, client compatibility, and open questions.
 
 ## Log
+
+### 2026-11-29 — Sharing and public pages
+
+- Added `internal/store/sharing.go`: collaborator list, reusable/per-email
+  invitations, role changes, removal, leave, token join, collection tree bumps.
+- Added `internal/store/public.go`: public lookup by owner/slug/id, descendant
+  inheritance, public item projection, tags, tree.
+- Added `internal/httpapi/sharing.go` and `public.go`: sharing endpoints,
+  `collaborators/join`, server-rendered public pages, embed mode, RSS, JSON mode,
+  canonical/OG meta, CSP.
+- Added integration tests for member/viewer writes, invite acceptance, public page
+  privacy projection, and public HTML/RSS endpoints.
 
 ### 2026-11-29 — Go server vertical slice
 
