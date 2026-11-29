@@ -64,6 +64,20 @@ boond.example.com {
 The SPA routes (`/my/*`, `/settings/*`, `/add`) are served by `try_files`.
 `/v1`, `/media`, `/p`, and health checks go to Boond.
 
+If the site sets `Cross-Origin-Embedder-Policy: require-corp` (or any other
+security-header preset), do not force `Cross-Origin-Resource-Policy: same-origin`
+on `/media/*`. The API already returns `cross-origin`; a proxy/header preset that
+overrides it produces `ERR_BLOCKED_BY_RESPONSE.NotSameOrigin` in the browser. Override
+only the media route:
+
+```caddyfile
+@boondMedia path /media/*
+header @boondMedia Cross-Origin-Resource-Policy "cross-origin"
+```
+
+Remove any global `Cross-Origin-Resource-Policy same-origin` rule that also matches
+`/media/*`, and purge the Cloudflare cache after changing the header.
+
 ## Rebuilding from upstream
 
 The patch is supplied as complete replacement files in `web/overrides/`:

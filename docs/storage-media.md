@@ -57,7 +57,9 @@ https://media.example.com/avatar/32/01J....webp
   `Accept-Ranges`, and streams with `http.ServeContent`.
 - Media responses set `Cross-Origin-Resource-Policy: cross-origin`. The web app can
   run on a different origin and enable COEP; without this header Firefox blocks the
-  avatar/cover image even though the URL works when opened directly.
+  avatar/cover image even though the URL works when opened directly. A reverse proxy
+  or header preset must not replace it with `same-origin`; Cloudflare also caches the
+  old header, so purge the media URL after changing it.
 - Public collection pages may use covers/avatars without auth. Uploaded raindrop files
   require the same access as the raindrop (owner/collaborator/public collection).
 - Never expose archive objects on public pages.
