@@ -731,6 +731,7 @@ Paths are shown without the `/v1` or `/rest/v1` prefix; both prefixes are requir
 | POST | `/auth/email/confirm` | A | Verify email with token |
 | GET | `/auth/google` | A | Google OAuth redirect |
 | GET | `/auth/apple` | A | Apple OAuth redirect |
+| GET | `/auth/google/callback`, `/auth/apple/callback` | A | Provider OAuth callbacks |
 | GET | `/auth/{provider}/native` | A | Native Google/Apple token exchange |
 | POST | `/auth/jwt` | A | Exchange short-lived JWT for session |
 | GET | `/auth/jwt` | U | Mint JWT and redirect to `done_uri` |
@@ -751,7 +752,8 @@ Paths are shown without the `/v1` or `/rest/v1` prefix; both prefixes are requir
 | POST | `/user/tfa` | U | Enable TFA with `{code}` |
 | DELETE | `/user/tfa` | U | Disable TFA with `{code}` |
 | POST | `/user/send_email_confirm` | U | Resend verification email |
-| GET | `/user/remove` | U | Delete account (dangerous GET for legacy clients) |
+| GET | `/user/remove` | U | Account-deletion confirmation page |
+| POST | `/user/remove` | U | Confirm account deletion |
 | GET | `/user/connect/{provider}` | U | Begin cloud/social connection |
 | GET | `/user/connect/{provider}/revoke` | U | Disconnect provider |
 | POST | `/user/connect/fcm_device` | U | Register FCM token `{token}` |
@@ -771,7 +773,8 @@ Paths are shown without the `/v1` or `/rest/v1` prefix; both prefixes are requir
 | PUT | `/oauth/client/{id}/reset_secret` | U | Rotate secret |
 | GET | `/oauth/client/{id}/test_token` | U | Read existing test token |
 | POST | `/oauth/client/{id}/test_token` | U | Create/rotate test token |
-| GET | `/oauth/authorize` | U | OAuth consent |
+| GET | `/oauth/authorize` | U | OAuth consent page |
+| POST | `/oauth/authorize` | U | Consent decision (approve/deny) |
 | POST | `/oauth/access_token` | A | Code/refresh exchange |
 
 ### 7.4 Collections
@@ -839,9 +842,9 @@ Paths are shown without the `/v1` or `/rest/v1` prefix; both prefixes are requir
 
 | Verb | Path | Auth | Purpose |
 | --- | --- | --- | --- |
-| GET | `/tags/{collectionId}` | U | Tags with counts |
-| PUT | `/tags/{collectionId}` | U | Rename/merge tags |
-| DELETE | `/tags/{collectionId}` | U | Remove tags |
+| GET | `/tags`, `/tags/{collectionId}` | U | Tags with counts (optional collection scope) |
+| PUT | `/tags`, `/tags/{collectionId}` | U | Rename/merge tags |
+| DELETE | `/tags`, `/tags/{collectionId}` | U | Remove tags |
 | DELETE | `/tag?tag=…` | U | Legacy single-tag delete |
 | GET | `/tags/recent` | U | Recently used tags |
 | GET | `/filters/{collectionId}` | U | Filter aggregate for sidebar |
@@ -862,6 +865,8 @@ Paths are shown without the `/v1` or `/rest/v1` prefix; both prefixes are requir
 | GET | `/favicon/{domain}` | A | Favicon proxy/cache (replaces `rdl.ink/favicon`) |
 | GET | `/render/{encodedURL}` | A | Thumbnail/screenshot (optional; replaces `rdl.ink/render`) |
 | GET | `/version` | A | Build/version metadata |
+| GET | `/sitemap.xml` | A | Public profiles/collections sitemap |
+| GET | `/robots.txt` | A | Crawl policy |
 
 ---
 

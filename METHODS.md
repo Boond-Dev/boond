@@ -72,8 +72,41 @@ Every non-obvious claim in `docs/` must cite one of:
 - `grep`/`glob` and file reads over shallow clones in `_refs/`.
 - Small scripts for extracting string literals and template expressions.
 - Subagents for independent repository/axis analyses; the root agent reconciles and
-  owns final wording.
-- `git` for atomic, documented commits.
+  owns final wording. Workstreams are deliberately capped (1–3 concurrent) because the
+  upstream model provider enforces a rate limit; a burst of 8 agents failed with no
+  output. The workflow is: one documentation miner, one client/API miner, one
+  architecture/reviewer at a time, with the root agent doing synthesis in parallel.
+- `git` for atomic, documented commits. Commit messages use conventional prefixes
+  (`chore:`, `docs:`, `feat:`); every commit updates `PROGRESS.md`. Push after each
+  coherent milestone.
+
+## Evidence extraction workflow
+
+1. Clone references shallowly into `_refs/` (ignored by git).
+2. `grep` for API call wrappers (`Api.get/post/put/del/upload`, `fetch`, literal hosts).
+3. Expand template literals and constants by hand; record file:line.
+4. Read the saga/action/reducer/selector around each call to recover the exact payload
+   and the response fields the client consumes.
+5. Cross-check with the developer-site; record contradictions instead of resolving
+   them silently.
+6. Write evidence notes under `research/` (not the normative spec).
+7. Synthesize into `SPEC.md` and `docs/`; mark `[inference]`/`[decision]`.
+8. Review adversarially, then commit and push.
+
+## Verification of the spec
+
+The specification is reviewed for:
+
+- endpoint coverage against the client call-site inventory;
+- envelope/field/status consistency across chapters;
+- DDL dependency order and constraint validity;
+- permission matrix completeness;
+- security controls (CSRF, SSRF, XSS, IDOR, upload abuse);
+- client boot/auth/media/public-page compatibility;
+- explicit open questions rather than unmarked guesses.
+
+The future Go implementation will add automated conformance tests; until then, the
+review is document-based and every claim cites the client or docs.
 
 ## Definition of done for the specification
 

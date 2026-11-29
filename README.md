@@ -25,10 +25,42 @@ and reconstructed architecture live under [`docs/`](docs/README.md).
 | --- | --- |
 | [`SPEC.md`](SPEC.md) | Canonical, implementation-ready server specification |
 | [`docs/`](docs/README.md) | Detailed chapters that make up the specification |
+| [`docs/architecture.md`](docs/architecture.md) | Reconstructed Raindrop.io architecture + Boond target design |
+| [`docs/api-reference.md`](docs/api-reference.md) | Endpoint-by-endpoint wire contract |
+| [`docs/data-model.md`](docs/data-model.md) | PostgreSQL schema and invariants |
+| [`docs/client-compatibility.md`](docs/client-compatibility.md) | How the official clients will be pointed at Boond |
 | [`research/`](research/) | Evidence notes extracted from the reference repositories |
 | [`PROGRESS.md`](PROGRESS.md) | Running log of what has been done, in progress, and next |
 | [`METHODS.md`](METHODS.md) | How the reverse engineering is performed and verified |
 | `_refs/` | Local-only shallow clones of reference repositories (git-ignored) |
+
+## What the specification covers
+
+- **Wire contract:** every endpoint the official web app, extensions, desktop app, and
+  Android app actually call, plus the documented public API, with both `/v1` and
+  `/rest/v1` aliases.
+- **Auth:** cookie sessions, bearer/OAuth tokens, test tokens, TOTP, email verification,
+  password reset, Google/Apple native login, and the desktop JWT handoff.
+- **Data:** users, nested collections, root groups, shared/public collections,
+  raindrops, tags, highlights, reminders, files, archives, backups, and counts.
+- **Behaviour:** trash/restore/permanent delete, batch operations, ordering,
+  `lastAction` cache invalidation, duplicate detection, broken-link checks, import
+  formats, exports, and public pages.
+- **Architecture:** a pragmatic Go modular monolith on PostgreSQL + object storage,
+  with a Postgres-backed job queue and optional headless browser.
+- **Policy:** every non-AI Pro feature is free; AI/MCP is explicitly unsupported.
+
+## Start here
+
+1. Read [`SPEC.md`](SPEC.md) §§1–5 for scope, conventions, and auth.
+2. Read [`docs/architecture.md`](docs/architecture.md) for the reconstructed system and
+   the Boond target.
+3. Read [`docs/api-reference.md`](docs/api-reference.md) and
+   [`docs/data-model.md`](docs/data-model.md) before writing Go.
+4. Read [`docs/client-compatibility.md`](docs/client-compatibility.md) before touching
+   the official clients.
+5. Read [`docs/open-questions.md`](docs/open-questions.md) for decisions that still need
+   evidence.
 
 ## Reference repositories
 

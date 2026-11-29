@@ -6,22 +6,28 @@ specification effort. Update it before each commit. Newest entries go at the top
 
 ## Now
 
-- Scaffolding the repository, methodology, and evidence intake.
-- Mining the public API contract from `raindropio/developer-site` and the actual
-  client call sites in `raindropio/app`, `desktop`, and `android`.
+- Reconciling the detailed chapters with the canonical spec and the adversarial review.
+- Finalising the Go implementation plan, test/conformance plan, and open decisions.
 
 ## Next
 
-- Reconcile every documented endpoint with every client call site.
-- Reconstruct server-side services, storage, queues, search, and permission model.
-- Write the canonical Go specification and OpenAPI contract.
-- Build a conformance checklist for the future web/extension compatibility patch.
+- Resolve the remaining protocol unknowns with a disposable live-account probe.
+- Turn the spec into the Go module skeleton (`cmd/boond`, `internal/...`) and begin
+  Phase 1 (auth/sessions).
+- Draft an OpenAPI 3.1 file from `docs/api-reference.md` once the endpoint details are
+  frozen.
+- Build the client compatibility patch only after the server passes contract tests.
 
 ## Done
 
 - 2026-11-29: Initialized the repository on branch `main`.
 - 2026-11-29: Shallow-cloned the four reference repositories into `_refs/` (ignored).
 - 2026-11-29: Read the full public developer-site documentation (v1 REST + MCP).
+- 2026-11-29: Extracted all 83 web/Android API call sites and the extension/desktop
+  hidden calls; wrote `research/client-call-sites.md`.
+- 2026-11-29: Wrote the canonical `SPEC.md`, the reconstructed architecture, API
+  reference, data model, auth/security, storage/media, search, import/export, sharing,
+  Pro-feature policy, client compatibility, and open questions.
 
 ## Log
 
@@ -37,3 +43,17 @@ specification effort. Update it before each commit. Newest entries go at the top
 ### 2026-11-29 — Remote
 
 - Created the private GitHub repository `driftywinds/boond` and set `origin`.
+
+### 2026-11-29 — Specification draft
+
+- Added `SPEC.md` with the full compatibility contract: hosts/aliases, envelopes,
+  auth, IDs, pagination, endpoint catalog, operation semantics, free-Pro policy,
+  security, acceptance criteria.
+- Added `docs/`: architecture reconstruction, API reference, PostgreSQL data model,
+  auth/security, storage/media, search, import/export, sharing/public pages,
+  Pro-feature matrix, client compatibility, and open questions.
+- Added `research/api-docs.md` (documentation evidence) and
+  `research/client-call-sites.md` (client evidence).
+- Committed and pushed `9d67b1b`.
+- Kicked off parallel reviews: Go implementation plan, test/conformance plan, and an
+  adversarial spec consistency review.

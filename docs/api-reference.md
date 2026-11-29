@@ -145,8 +145,10 @@ session cookie and returns `{"result":true,"user":{…}}`. Invalid/expired/reuse
 ### 2.9 `GET /auth/google`, `GET /auth/apple`
 
 Query: `redirect` (app-relative or allowlisted absolute). Start the provider OAuth
-flow with `state` carrying the redirect and a CSRF nonce. Callback validates state,
+flow with `state` carrying the redirect and a CSRF nonce. The provider redirect URI is
+`/auth/google/callback` or `/auth/apple/callback`; the callback validates state,
 finds/creates the user, sets the session cookie, and 303 redirects to the app.
+Register these callback URLs in the provider console.
 
 Response for an unconfigured provider:
 `501 {"result":false,"error":"not_configured","errorMessage":"google login is not configured"}`.
@@ -294,9 +296,10 @@ Sends a signed token valid 24 hours.
 
 ### 3.8 `GET /user/remove`
 
-Dangerous legacy GET. Requires a valid session, `confirm=email`? The web app links
-directly with no confirmation parameter (`app:src/routes/settings/account/remove.js#L14`),
-so Boond MUST implement a confirmation page rather than deleting on a bare GET:
+Dangerous legacy GET. The web app links directly with no confirmation parameter
+(`app:src/routes/settings/account/remove.js#L14`), so Boond MUST implement a
+confirmation page rather than deleting on a bare GET. `POST /user/remove` is the
+confirmation action:
 
 - Without `confirm=1`, render a small HTML confirmation form (POST to the same path).
 - With `confirm=1` (POST), schedule account deletion after 7 days and immediately
@@ -394,7 +397,7 @@ connection to show "connected" and calls `PUT /oauth/client/{id}/revoke` to disc
 
 ### 4.10 `GET /oauth/authorize`
 
-See [`auth-security.md`](auth-security.md#oauth). Query parameters:
+See [`auth-security.md`](auth-security.md#8-oauth2-authorization-server). Query parameters:
 `client_id`, `redirect_uri`, optional `response_type=code`, `state`, `scope`,
 `code_challenge`, `code_challenge_method`.
 
@@ -541,7 +544,10 @@ changes yet (use user creation time / initial version).
   may supply a JSON catalog). No external service is required.
 - `GET /collections/covers/{text}` → search a local icon catalog by title/tag. If no
   catalog is configured, return an empty `items` array, not 501. The UI degrades
-  gracefully. `text` is URL-decoded, trimmed, max 100 chars.
+  gracefully. `text` is URL-decoded, trimmed, max 100 chars. The web app calls
+  `collections/covers/<encoded>`; an empty search produces a trailing slash
+  (`app:src/data/sagas/covers.js#L19`), so register both `/collections/covers` and
+  `/collections/covers/` and treat the empty text as "featured".
 - Both are anonymous and cacheable for 1 hour.
 
 ---
@@ -695,10 +701,11 @@ requires write access to both source and target.
 Batch update. Query: `search`, `nested`, `dangerAll=true`. Body: `ids` (array) and any
 of `important`, `tags`, `media`, `cover`, `collection` `{$id}`, `order`.
 
-- Selector: `ids` if present; otherwise `dangerAll=true` requires a non-empty `search`
-  or explicit `nested`? For safety, require at least one of `ids` or `search` when
-  `dangerAll=true`; a truly global bulk update must use `dangerAll=true&search=*`
-  or an admin flag.
+- Selector: `ids` if present; otherwise `dangerAll=true` selects every item in the
+  current scope. The app sends this for "select all" with no `ids` and no search
+  (`app:src/data/sagas/bookmarks/selectMode.js#L202-L231`), so Boond MUST accept it.
+  `dangerAll=true` is the explicit confirmation flag; never treat a missing selector
+  as "all" without it.
 - `tags` appends (deduplicates); `tags:[]` clears.
 - `media` appends; `media:[]` clears.
 - `cover` sets; `<screenshot>` queues per item.
@@ -749,20 +756,37 @@ Errors same as upload (without `no file` integer? use `-1` for no file).
 - `GET /raindrop/preview/{id}` → HTML reader. Auth optional for public items.
 - `GET /raindrop/{id}/suggest` and `POST /raindrop/suggest` → non-AI suggestions.
 
-### 7.12 `GET /raindrops/links`
+### 7.12 Global highlights
+
+- `GET /highlights?page=0&perpage=25`: all highlights of the current user across
+  raindrops, newest first. Response:
+
+```json
+{"result":true,"items":[
+  {"_id":"62388e9e48b63606f41e44a6","note":"…","color":"red","text":"…","created":"…","lastUpdate":"…","tags":["tag"],"raindropRef":123,"link":"https://…","title":"…"}
+]}
+```
+
+- `GET /highlights/{collectionId}?page=&perpage=`: scoped to a collection (and
+  descendants when `nested=true`); public collections allow anonymous read.
+- `perpage` default 25, max 50. `count` is not required by the client but MAY be
+  included.
+- Only highlights on accessible raindrops; no Trash.
+
+### 7.13 `GET /raindrops/links`
 
 Plain text, one line per active accessible raindrop:
 `<id></-rl-/><percent-encoded-link>`. Content-Type `text/plain; charset=utf-8`.
 Max 10 MB / 200k lines; include files and articles. Used by the extension's badge.
 
-### 7.13 Recent searches
+### 7.14 Recent searches
 
 - `GET /raindrops/recent/search` → `{"result":true,"items":[{"_id":"query","collectionRef":0}]}`.
 - `DELETE /raindrops/recent/search` → `{"result":true,"modified":N}`.
 - Record a search only for authenticated list requests with a non-empty `search`,
   debounced to one write per query per 10 seconds; max 20 per user.
 
-### 7.14 Deprecated filter alias
+### 7.15 Deprecated filter alias
 
 `GET /raindrops/{collectionId}/filters` → same handler as `/filters/{collectionId}`.
 Kept for old clients; no new features.
@@ -771,7 +795,7 @@ Kept for old clients; no new features.
 
 ## 8. Tags
 
-### 8.1 `GET /tags/{collectionId}`
+### 8.1 `GET /tags` / `GET /tags/{collectionId}`
 
 `collectionId` optional (default `0`), can be `-1`, `-99`, or a positive ID with
 `nested=true`. Response:

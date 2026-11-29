@@ -244,7 +244,7 @@ CREATE TABLE group_collections (
     collection_id  BIGINT NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
     position       INTEGER NOT NULL,
     PRIMARY KEY (group_id, collection_id),
-    UNIQUE (group_id, position)
+    UNIQUE (group_id, position) DEFERRABLE INITIALLY DEFERRED
 );
 
 CREATE INDEX group_collections_collection_idx ON group_collections (collection_id);
@@ -503,6 +503,17 @@ CREATE TABLE files (
 CREATE INDEX files_owner_idx ON files (owner_id, kind, created_at DESC)
     WHERE deleted_at IS NULL;
 CREATE INDEX files_sha_idx ON files (sha256) WHERE deleted_at IS NULL;
+
+-- Deferred FKs for columns declared before the files table existed.
+ALTER TABLE users
+    ADD CONSTRAINT users_avatar_file_fk FOREIGN KEY (avatar_file_id)
+    REFERENCES files(id) ON DELETE SET NULL;
+ALTER TABLE collections
+    ADD CONSTRAINT collections_cover_file_fk FOREIGN KEY (cover_file_id)
+    REFERENCES files(id) ON DELETE SET NULL;
+ALTER TABLE raindrops
+    ADD CONSTRAINT raindrops_file_fk FOREIGN KEY (file_id)
+    REFERENCES files(id) ON DELETE SET NULL;
 ```
 
 - `object_key` is relative to the storage bucket/root: `raindrop/{user}/{id}/{name}`,
