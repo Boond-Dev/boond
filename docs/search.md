@@ -161,20 +161,20 @@ operators in user text; never interpolate raw input into `to_tsquery`.
 
 ```
 score =
-  8 * ts_rank_cd(title_vector, query)
-+ 6 * ts_rank_cd(tags_vector, query)
-+ 4 * ts_rank_cd(excerpt_vector, query)
-+ 3 * ts_rank_cd(note_vector, query)
-+ 2 * ts_rank_cd(url_vector, query)
-+ 1 * ts_rank_cd(content_vector, query)
-+ 2 * (exact title phrase ? 1 : 0)
+  ts_rank_cd(search_vector, query)
++ 2.0 * (exact title phrase ? 1 : 0)
 + 1.5 * (title prefix ? 1 : 0)
 + 0.1 * similarity(title, $query)
 ```
 
-If no text term remains (only filters), fall back to `-created`. Ties break by
-`-created`, then `id DESC`. Normalize score to a float; do not expose it unless
-debugging.
+`search_vector` is a single weighted vector: title A, tags B, excerpt/note/highlights C,
+URL/domain/content D. `ts_rank_cd` honors `setweight`, so the field tiers are encoded in
+the vector; there is no need for six separate indexes. Postgres has only four weight
+tiers, so excerpt/note/highlights share C; if exact per-field weights matter, add
+separate vectors behind the `Search` interface. If finer control is required later, add per-field generated vectors behind the
+same `Search` interface. If no text term remains (only filters), fall back to `-created`.
+Ties break by `-created`, then `id DESC`. Normalize score to a float; do not expose it
+unless debugging.
 
 The extension omnibox expects `highlight.title` with `<em>` around matches. Boond
 builds these fields with `ts_headline` on the title/excerpt (or a simple case-insensitive
@@ -199,6 +199,7 @@ SELECT
   (SELECT count(*) FROM scoped WHERE important) AS important,
   (SELECT count(*) FROM scoped WHERE NOT EXISTS (SELECT 1 FROM raindrop_tags rt WHERE rt.raindrop_id = scoped.id)) AS notag,
   (SELECT count(*) FROM scoped WHERE broken) AS broken,
+  (SELECT count(*) FROM scoped WHERE duplicate_of IS NOT NULL) AS duplicate,
   (SELECT count(*) FROM scoped WHERE duplicate_of IS NOT NULL) AS duplicates,
   (SELECT count(*) FROM scoped WHERE note <> '') AS note,
   (SELECT count(*) FROM scoped WHERE EXISTS (SELECT 1 FROM highlights h WHERE h.raindrop_id = scoped.id)) AS highlights,

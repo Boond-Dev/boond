@@ -138,15 +138,13 @@ collection can still have collaborators.
 - A public collection is readable anonymously via the API and at its public URL.
 - Unpublishing takes effect immediately: the URL returns 404 (or a "private" page) and
   the API hides it.
-- A public collection's descendants are included automatically **unless** a descendant
-  is explicitly private. How to mark a descendant private? Boond uses
-  `public=false` on the descendant as an override; if the parent is public and the child
-  is public/unspecified, include it. A child's `public=false` is indistinguishable from
-  "not explicitly public"; document that descendants inherit public visibility in v1,
-  matching the product's "nested included automatically". For a privacy escape hatch,
-  add `BOOND_PUBLIC_DESCENDANTS=inherit|explicit` (default `inherit`), or an admin-only
-  `public_override` field. The safest default is **inherit** to match the product; the
-  spec notes the trade-off.
+- A public collection's descendants are included automatically, matching the product's
+  "nested collections are included" rule. A child's `public=false` does **not** hide it
+  while an ancestor is public; this is the exact Raindrop behaviour and the default.
+  Boond adds `BOOND_PUBLIC_DESCENDANTS=inherit|explicit` (default `inherit`) for
+  operators who prefer a safer model; `explicit` requires each descendant to have
+  `public=true`. Do not add a per-child "private under public parent" field: the
+  product has no such concept, and clients do not expose one.
 - Public pages are indexable; set canonical URLs and sitemap.
 
 ### 5.2 URL forms
@@ -208,7 +206,8 @@ https://exentrich.raindrop.page/design-66/view/theme=dark&sort=-title&page=3
 `/{slug}-{id}/share` renders a compact widget:
 
 - Grid/list of items, no site header/footer, responsive.
-- `X-Frame-Options: ALLOWALL` or CSP `frame-ancestors *` for this route only.
+- CSP `frame-ancestors *` for this route only; do not emit `X-Frame-Options: ALLOWALL`
+  (invalid). Omit XFO on the embed route, keep `DENY` everywhere else.
 - No cookies required; no private data.
 - Theme query/path params respected.
 - Cache 5 minutes.

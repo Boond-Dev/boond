@@ -30,7 +30,7 @@ Status values: **decided**, **provisional**, **blocked**, **investigate**.
 | 13 | Is `perpage` default 25 or 50? | Page size | raindrops 25 (clamped to 50), highlights 25 | Clients always send 40; default is invisible. Could set 50 for docs. | provisional |
 | 14 | Does collection `count` include descendants? | UI counts | direct only; `nested=true` for list | Docs say "in collection"; sidebar count may be direct. Verify with a live account. | provisional |
 | 15 | Does `nested=true` default true or false? | List contents | false | Docs say "also include"; client never sends it. Verify. | provisional |
-| 16 | Are public descendants included automatically? | Privacy | inherit public; private child override is configurable | Product docs say nested included. Safety vs fidelity. Add `BOOND_PUBLIC_DESCENDANTS`. | provisional |
+| 16 | Are public descendants included automatically? | Privacy | default `inherit`: all descendants of a public parent are public; optional `BOOND_PUBLIC_DESCENDANTS=explicit` | Product docs say nested included. This matches the product; strict mode is an operator opt-in. | decided |
 | 17 | Are notes/excerpts shown on public pages? | Privacy | excerpt yes; notes no by default | Product docs show tags; notes are private by default. Add config. | decided |
 | 18 | Does `GET /backups` include status/size? | UI display | yes as additive fields | Client ignores extras. | decided |
 | 19 | Does backup download support ZIP? | User expectation | HTML/CSV required; ZIP optional | Product docs mention ZIP only for uploaded files, not backups. | provisional |

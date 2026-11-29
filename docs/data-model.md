@@ -69,6 +69,7 @@ CREATE TABLE users (
     config              JSONB NOT NULL DEFAULT '{}'::jsonb,
     files_used_bytes    BIGINT NOT NULL DEFAULT 0,
     files_quota_bytes   BIGINT NOT NULL DEFAULT 100000000000,
+    files_last_check_point TIMESTAMPTZ NOT NULL DEFAULT now(),
     registered_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
     last_action         BIGINT NOT NULL DEFAULT nextval('last_action_seq'),
@@ -164,6 +165,31 @@ CREATE TABLE user_recovery_codes (
 
 CREATE INDEX recovery_codes_user_idx ON user_recovery_codes (user_id)
     WHERE used_at IS NULL;
+
+-- Short-lived login challenge created after a correct password when TFA is enabled.
+CREATE TABLE tfa_challenges (
+    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id     BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token_hash  BYTEA NOT NULL UNIQUE,             -- sha256(challenge)
+    expires_at  TIMESTAMPTZ NOT NULL,
+    attempts    INTEGER NOT NULL DEFAULT 0,
+    used_at     TIMESTAMPTZ,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CHECK (expires_at > created_at)
+);
+
+CREATE INDEX tfa_challenges_expiry_idx ON tfa_challenges (expires_at)
+    WHERE used_at IS NULL;
+
+-- Single-use desktop handoff JWTs.
+CREATE TABLE jwt_replay (
+    jti         TEXT PRIMARY KEY,
+    user_id     BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    expires_at  TIMESTAMPTZ NOT NULL,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX jwt_replay_expiry_idx ON jwt_replay (expires_at);
 ```
 
 ### 3.5 Provider connections and email tokens
@@ -252,10 +278,15 @@ CREATE INDEX group_collections_collection_idx ON group_collections (collection_i
 
 - A collection and its parent must have the same owner. Enforce in the service layer
   (a trigger would need a recursive lookup; still add a deferred check if desired).
-- `slug` is unique per owner. Generate a suffix on collision.
+- `slug` is unique per owner. Generate a suffix on collision. It is immutable after
+  creation unless the owner explicitly supplies a new slug; changing `title` must not
+  regenerate it, or existing public links break.
 - `count` is direct active raindrops, recomputed as:
   `SELECT count(*) FROM raindrops WHERE collection_id = collections.id AND deleted_at IS NULL`.
-- `version` increments on every update; `last_action` uses the global sequence.
+- `version` increments on every update; `last_action` uses the global sequence. The DB
+  type is `BIGINT`, but the wire emits it as a string (`"42"`) because clients treat
+  both `lastAction` and `version` as opaque and compare them by equality; the format is
+  not part of the contract.
 - `cover` is an array for the wire; store the URL(s) and keep `cover_file_id` for
   uploaded covers so the bytes can be cleaned up.
 - Root order is not `sort`; it is `user_groups`/`group_collections`. `sort` orders
@@ -343,6 +374,7 @@ CREATE TABLE raindrops (
     media                    JSONB NOT NULL DEFAULT '[]'::jsonb,
     important                BOOLEAN NOT NULL DEFAULT FALSE,
     broken                   BOOLEAN NOT NULL DEFAULT FALSE,
+    removed                  BOOLEAN NOT NULL DEFAULT FALSE,   -- true iff collection_id = -99
     broken_checked_at        TIMESTAMPTZ,
     duplicate_of             BIGINT REFERENCES raindrops(id) ON DELETE SET NULL,
     cache_status             cache_status,
@@ -353,11 +385,13 @@ CREATE TABLE raindrops (
     reminder_at              TIMESTAMPTZ,
     content_text             TEXT NOT NULL DEFAULT '',
     tags_text                TEXT NOT NULL DEFAULT '',
+    highlights_text          TEXT NOT NULL DEFAULT '',
     search_vector            TSVECTOR GENERATED ALWAYS AS (
         setweight(to_tsvector('simple', coalesce(title, '')), 'A') ||
         setweight(to_tsvector('simple', coalesce(tags_text, '')), 'B') ||
         setweight(to_tsvector('simple', coalesce(excerpt, '')), 'C') ||
         setweight(to_tsvector('simple', coalesce(note, '')), 'C') ||
+        setweight(to_tsvector('simple', coalesce(highlights_text, '')), 'C') ||
         setweight(to_tsvector('simple', coalesce(link, '') || ' ' || coalesce(domain, '')), 'D') ||
         setweight(to_tsvector('simple', coalesce(content_text, '')), 'D')
     ) STORED,
@@ -368,6 +402,7 @@ CREATE TABLE raindrops (
     CHECK (char_length(excerpt) <= 10000),
     CHECK (char_length(note) <= 10000),
     CHECK (collection_id = -99 OR collection_id > 0 OR collection_id = -1),
+    CHECK (removed = (collection_id = -99)),
     CHECK (jsonb_typeof(media) = 'array'),
     CHECK (cache_status IS NULL OR cache_status <> 'ready' OR cache_created_at IS NOT NULL)
 );
@@ -409,12 +444,15 @@ CREATE INDEX raindrops_file_idx ON raindrops (file_id) WHERE file_id IS NOT NULL
   `ref_src`, `source`, `fbclid`, `gclid`, etc.). It is not necessarily the stored
   `link`; preserve the user's URL for display.
 - `duplicate_of` points to the canonical (oldest) raindrop with the same key. It is
-  maintained by a job; `null` means canonical. `duplicate` in JSON is this ID.
+  maintained by a job; `null` means canonical. `duplicate` in JSON is this ID. On delete
+  of a canonical row, a job promotes the next-oldest duplicate and rewrites
+  `duplicate_of`; the FK's `ON DELETE SET NULL` is only a safety net, not the intended
+  promotion path.
 - `search_vector` uses the `simple` configuration to avoid language-specific stemming
   surprises; `pg_trgm` handles prefix/fuzzy. See [`search.md`](search.md).
-- `content_text` is filled from archives/PDF extraction; `tags_text` is maintained by
-  the tag service (space-separated display names) so the generated vector stays
-  immutable.
+- `content_text` is filled from archives/PDF extraction; `tags_text` and
+  `highlights_text` are maintained by the tag/highlight services (space-separated text)
+  so the generated vector stays immutable.
 - `order_index` is renumbered contiguously on insert/reorder. Fractional values are
   allowed during a move and normalized by a job.
 - `deleted_at` is used for account-deletion tombstones and admin recovery, not for
@@ -449,6 +487,13 @@ CREATE INDEX highlights_text_trgm_idx ON highlights USING gin (text gin_trgm_ops
 `position` is opaque JSON: `{start, end, xpath, textPrefix, textSuffix}` or an
 equivalent anchor model. Validate size (≤4 KiB) and types; never execute it.
 
+`highlights.user_id` is the **creator** of the highlight. A collaborator with write
+access may create/edit a highlight on an item owned by the collection owner; the
+highlight is visible to everyone who can read the item. Deleting the raindrop cascades
+all highlights. The API does not expose the creator identity in the highlight object.
+
+Tags are owner-scoped; highlights are creator-scoped. Document this asymmetry.
+
 ### 5.3 Tags
 
 ```sql
@@ -473,6 +518,10 @@ CREATE INDEX tags_owner_count_idx ON tags (owner_id, count DESC, name);
 CREATE INDEX raindrop_tags_tag_idx ON raindrop_tags (tag_id);
 ```
 
+- Tags are scoped to the **collection owner**, not the collaborator. A member editing a
+  shared item modifies the owner's tag namespace; all collaborators see the same tags.
+  This matches the shared-library model and avoids a per-user tag overlay that the
+  clients do not understand.
 - `name` is normalized (trim, collapse whitespace, case-insensitive); `display_name`
   preserves the first-seen case.
 - Tag counts are active raindrops only (exclude `-99`/deleted).
@@ -535,7 +584,8 @@ CREATE TABLE archives (
     size_bytes   BIGINT,
     error        TEXT,
     created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
-    updated_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+    updated_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CHECK (status <> 'ready' OR file_id IS NOT NULL)
 );
 
 CREATE INDEX archives_status_idx ON archives (status)
@@ -571,7 +621,9 @@ CREATE TABLE backup_artifacts (
 ```
 
 Retention: 30 newest ready backups per user; expired rows are marked `expired` and
-their artifacts deleted by a job.
+their artifacts deleted by a job. The API's additive `size`/`format` fields are derived
+from `backup_artifacts` (`sum(size_bytes)`, `array_agg(format)`); no duplicate columns
+are needed.
 
 ## 7. OAuth
 
@@ -602,6 +654,8 @@ CREATE TABLE oauth_tokens (
     access_hash      BYTEA NOT NULL,
     refresh_hash     BYTEA,
     test             BOOLEAN NOT NULL DEFAULT FALSE,
+    test_token_enc   BYTEA,                       -- required when test=TRUE
+    scope            TEXT[] NOT NULL DEFAULT '{}', -- stored/echoed, not enforced in v1
     access_expires_at  TIMESTAMPTZ,
     refresh_expires_at TIMESTAMPTZ,
     created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -686,6 +740,36 @@ CREATE INDEX jobs_ready_idx ON jobs (run_at, priority DESC, id)
     WHERE status = 'queued';
 CREATE INDEX jobs_running_idx ON jobs (locked_at)
     WHERE status = 'running';
+
+-- Optional PostgreSQL-backed rate limiter for multi-instance deployments.
+CREATE TABLE rate_limit_buckets (
+    bucket_key  TEXT PRIMARY KEY,
+    tokens      NUMERIC(20,6) NOT NULL,
+    reset_at    TIMESTAMPTZ NOT NULL,
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Counts that need asynchronous reconciliation.
+CREATE TABLE stats_dirty (
+    user_id        BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    collection_id  BIGINT,
+    marked_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    reason         TEXT NOT NULL,
+    PRIMARY KEY (user_id, collection_id)
+);
+
+-- Optional idempotency for retried destructive requests (P8).
+CREATE TABLE idempotency_keys (
+    key         TEXT PRIMARY KEY,
+    user_id     BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    method      TEXT NOT NULL,
+    path        TEXT NOT NULL,
+    response    JSONB NOT NULL,
+    expires_at  TIMESTAMPTZ NOT NULL,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX idempotency_expiry_idx ON idempotency_keys (expires_at);
 ```
 
 River (Postgres-backed) is the recommended implementation; this table documents the
@@ -841,6 +925,7 @@ recursive query per raindrop.
 | `user._id`, `creatorRef._id` | `users.id` |
 | `user.name` | `users.username` |
 | `user.fullName` | `users.full_name` |
+| `user.files.lastCheckPoint` | `users.files_last_check_point` |
 | `collection.$id` | `raindrops.collection_id` |
 | `parent.$id` | `collections.parent_id` |
 | `collectionId` | same as `collection.$id` |
@@ -855,6 +940,7 @@ recursive query per raindrop.
 | `tags[]` | `raindrop_tags` → `tags.display_name` |
 | `duplicate` | `raindrops.duplicate_of` |
 | `access.level` | computed from owner/share/inheritance/public |
+| `collaborators` | synthesized object `{"$id":"<24hex>"}` derived from the collection ID (e.g. `md5(concat('collection:', id))[:24]`); presence means shared. It is not a real foreign key. |
 | `groups[]` | `user_groups` + `group_collections` |
 | `config` | `users.config` JSONB |
 

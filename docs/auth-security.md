@@ -46,7 +46,10 @@ On login/TFA/social/JWT:
 1. Generate 32 random bytes (base64url, no padding).
 2. Store `sha256(token)` in `sessions`, with user, expiry, IP, UA.
 3. Set cookie `boond_session=<token>; Path=/; HttpOnly; Secure; SameSite=Lax`.
-   Add `Domain=<BOOND_COOKIE_DOMAIN>` if configured.
+   Add `Domain=<BOOND_COOKIE_DOMAIN>` if configured. Local HTTP development (Android
+   cleartext, `localhost`) may set `BOOND_INSECURE_COOKIES=true` to omit `Secure`;
+   refuse that setting when `BOOND_MODE=prod`. Prefer a local TLS proxy for realistic
+   testing.
 4. Rotate any pre-login session ID (session fixation defense): delete the old session
    row, set the new cookie.
 
@@ -72,10 +75,12 @@ On login/TFA/social/JWT:
 ### 3.4 Cookie scope and subdomains
 
 For `app.example.com` + `api.example.com`, set `BOOND_COOKIE_DOMAIN=.example.com` so the
-cookie is sent to both. For path-only deployments (`https://example.com/api` and
-`https://example.com/app`), a host-only cookie works. For a single origin, host-only is
-safest. Never set `SameSite=None` unless an embedding use case requires it; document
-the CSRF consequences.
+cookie is sent to both. The app and API MUST share a registrable domain when a parent
+cookie is used; validate this at startup and refuse a `Domain` that does not cover both.
+For path-only deployments (`https://example.com/api` and `https://example.com/app`), a
+host-only cookie works. For a single origin, host-only is safest. Never set
+`SameSite=None` unless an embedding use case requires it; document the CSRF and
+third-party-cookie consequences (Safari/ITP will block it).
 
 Safari/ITP: third-party cookies are blocked. Deploy API and app on the same site
 (subdomains count as same site if the registrable domain matches). The extension's
@@ -164,8 +169,9 @@ Password reset:
 - `POST /auth/tfa/{challenge} {code}` verifies TOTP ±1 or unused recovery code; marks
   used; creates session; returns success.
 - Form variant redirects to the app.
-- `DELETE /auth/tfa/{challenge} {code}` cancels/revokes the challenge (used by the
-  "disable" link during login).
+- `DELETE /auth/tfa/{challenge} {code}` verifies the code, disables TFA for the
+  challenge's user, revokes the challenge, and does not create a session (the client's
+  "disable while logging in" flow).
 - Rate limit: 5 attempts per challenge, then 423/429; 10 per account per 15 minutes.
 - Recovery code use marks it used; users can regenerate at setup.
 
@@ -400,7 +406,10 @@ check, OAuth provider metadata) goes through one `SafeFetcher`:
   (defense in depth).
 - Public page CSP:
   `default-src 'self'; img-src * data:; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-ancestors 'none'`.
-- Reader iframe CSP: `default-src 'none'; img-src * data:; style-src 'unsafe-inline'; frame-ancestors <app origins>`.
+- Reader iframe CSP: `default-src 'none'; img-src * data:; style-src 'unsafe-inline';
+  script-src 'sha256-<theme-script-hash>'; frame-ancestors <app origins>`. The only
+  allowed script is the tiny theme/font fragment handler, pinned by hash; never
+  `'unsafe-inline'` for scripts.
 - Embed pages need `frame-ancestors *`, but never combine with user HTML; only the
   trusted public-page template.
 
@@ -462,6 +471,11 @@ X-Frame-Options: DENY            (except /share embeds)
 Content-Security-Policy: …       (per route)
 Permissions-Policy: camera=(), microphone=(), geolocation=()
 ```
+
+Invite/join pages, login, password reset, and backup download pages MUST use
+`Referrer-Policy: no-referrer` so tokens never leak via `Referer`. Access logs MUST
+redact values of query keys `token`, `code`, `state`, `access_token`, `refresh_token`,
+`code_challenge`, and `email`; log only the key presence.
 
 For JSON: `Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`.
 

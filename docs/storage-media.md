@@ -251,10 +251,13 @@ Permanent deletion of a raindrop deletes `archives.file_id` and the object after
   neither, return a minimal page with title/link and an "Open original" button.
 - Query: `platform=web|android`, `type=…`; fragment params `theme=day|night`,
   `solid-bg=true|false`, `font-family`, `font-size`.
-- The fragment is not sent to the server; the HTML includes a small inline script to
-  read `location.hash` and apply theme/font settings. Keep it CSP-compatible
-  (`script-src 'unsafe-inline'` or a nonce).
-- Sanitize all content. No external scripts; images allowed; no forms/iframes.
+- The fragment is not sent to the server; the HTML includes **one** tiny inline script
+  to read `location.hash` and set CSS custom properties for theme/font. It is the only
+  script on the page: use a CSP hash (`script-src 'sha256-…'`) or a per-response nonce,
+  never `'unsafe-inline'` and never a remote script. If a strict CSP without inline
+  scripts is required, drop the fragment and accept query params instead.
+- Sanitize all content. No external scripts; images allowed; no forms/iframes beyond the
+  reader itself.
 - `?html=1` on the raindrop endpoint returns the same sanitized article fragment in JSON.
 - Cache the rendered article by `(raindrop_id, updated_at)` in memory/object storage for
   repeated reads.
@@ -275,9 +278,10 @@ Permanent deletion of a raindrop deletes `archives.file_id` and the object after
 
 ### 7.2 Render/thumbnail
 
-`GET /render/{encodedURL}`:
+`GET /render/{encodedURL}` or `GET /render?url=…`:
 
-- URL-decode; validate; SSRF-safe fetch.
+- URL-decode the path form (percent-encoded, as the client sends) or read `url=`; validate;
+  SSRF-safe fetch.
 - If a browser renderer is configured, capture a 1200×630 screenshot, store under
   `render/{sha256(url)}.webp`, return it with long cache.
 - If not configured, return 501 `render_not_configured` (the patched client should fall

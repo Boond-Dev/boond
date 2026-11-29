@@ -36,10 +36,13 @@ wins and the chapter is a bug.
 
 ### 1.2 Non-goals
 
-- AI/ML: semantic search, Stella, AI suggestions, AI summaries, embeddings, MCP, and
-  `/rest/v2/ai/*`. These MUST return a clean "not implemented" error. The server MUST
-  set `config.ai_suggestions=false` and `config.ai_assistant=false` so clients hide
-  those UI paths.
+- AI/ML: semantic search, Stella, AI-generated summaries/chat, embeddings, MCP, and
+  `/rest/v2/ai/*`. These MUST return a clean "not implemented" error. The server sets
+  `config.ai_assistant=false` so the chat UI is hidden. It sets `ai_suggestions=true`
+  because the same flag also gates the **rules-based** collection/tag suggestion UI
+  (`POST /raindrop/suggest`), which Boond implements with local history/frequency and
+  no AI service. The client patch should relabel or remove AI-specific copy, not
+  disable those non-AI suggestions.
 - Reimplementing Raindrop.io's internal MongoDB schema, service boundaries, or
   deployment topology.
 - Payment processing, invoices, plan upgrades, app-store in-app purchases, or billing
@@ -147,7 +150,8 @@ Unknown `/v2/...` paths MUST return `404` with the standard error envelope. `/re
 | `/` | Optional redirect to `BOOND_APP_URL`; if static web is bundled, serve it |
 | `/account/*`, `/my/*`, `/settings/*`, `/add`, `/join/*`, `/extension/*` | Client-side app routes; serve the SPA index if bundled, else redirect to app |
 | `/{username}` | Public profile page (only when the user has at least one public collection) |
-| `/{username}/{slug-or-id}` | Public collection page |
+| `/{username}/{slug-or-id}` | Public collection page (wildcard subdomain or path host) |
+| `/p/{username}/{slug-or-id}` | Path-style fallback when wildcard DNS/TLS is unavailable |
 | `/{username}/{slug-or-id}/view/{params}` | Public page with path-style view parameters (`theme`, `sort`, `page`, `perpage`, `search`) |
 | `/{username}/{slug-or-id}/share` | Embeddable public page |
 | `/{username}/{slug-or-id}/feed` | RSS 2.0 feed of the public collection |
@@ -171,7 +175,10 @@ wildcard subdomains and path-style fallback when wildcard DNS/TLS is unavailable
 - Responses: `application/json; charset=utf-8` except exports, media, previews, public
   pages, RSS, and `raindrops/links` (plain text).
 - Requests with bodies MUST enforce a configured body limit. Default API JSON limit:
-  10 MiB. Upload limits are per file type and configured (see §12.3).
+  32 MiB, sized for a 1000-item `POST /raindrops` batch where title/excerpt/note can each
+  reach their maximum. Upload limits are separate and per file type (see §12.3). A
+  single-item request larger than 32 MiB is rejected with 413; if an operator supports
+  larger batches, the limit is configurable.
 
 ### 4.2 Success envelopes
 
@@ -181,7 +188,10 @@ wildcard subdomains and path-style fallback when wildcard DNS/TLS is unavailable
 | List | `{"result":true,"items":[...]}` plus `count` where paginated |
 | Action | `{"result":true}` plus operation-specific fields (`modified`, `count`, `ids`, `link`, `role`, …) |
 | Authenticated user | `{"result":true,"user":{...}}` |
-| OAuth token | `{"access_token":"…","refresh_token":"…","expires_in":1209599,"expires":1209599768000,"token_type":"Bearer"}` |
+| OAuth token | `{"access_token":"…","refresh_token":"…","expires_in":1209599,"expires":1767225600,"token_type":"Bearer"}` |
+
+OAuth `expires` is emitted as a Unix timestamp in **seconds** (the docs' "milliseconds"
+comment is wrong); `expires_in` is authoritative and clients should use it.
 
 Some endpoints return fields at the top level rather than inside `item`:
 `GET /user/stats`, `GET /filters/{collectionId}`, `GET /collection/{id}/lastAction`,
@@ -292,8 +302,12 @@ MUST be explicitly allowlisted by ID or by an operator-configured prefix.
 - On limit: HTTP 429, `Retry-After`, and the standard error envelope with
   `error:"rate_limit"`.
 - Successful requests consume quota; `OPTIONS` and `healthz` do not.
+- Heavy endpoints have separate budgets so app startup cannot starve them:
+  exports 10/min/user, imports 10/min/user, backups 1/10min/user, `raindrops/links`
+  30/min/user. They still count against the general bucket.
 - Implementation may use an in-process token bucket plus PostgreSQL counters; Redis is
-  optional for multi-instance accuracy. Limits are per user, never global.
+  optional for multi-instance accuracy. Limits are per user, never per token (a user
+  with ten tokens must not get ten times the quota).
 
 ### 4.10 Request IDs and logging
 
@@ -320,7 +334,7 @@ browser form submissions. Never mix identities within one request.
 ### 5.2 Cookie sessions
 
 - Cookie name: `boond_session` by default; configurable. Value is an opaque 256-bit
-  random token; the database stores only a SHA-256 hash plus a keyed lookup prefix.
+  random token; the database stores only a SHA-256 hash (indexed for lookup).
 - Attributes: `HttpOnly; Secure; SameSite=Lax; Path=/`. If `BOOND_COOKIE_DOMAIN` is
   set, add `Domain=`. Never use `SameSite=None` unless an operator explicitly needs
   cross-site embedding and understands the CSRF risk.
@@ -374,8 +388,13 @@ browser form submissions. Never mix identities within one request.
 - When TFA is enabled, password login returns `{result:true, tfa:"<challenge>"}` and no
   session. The challenge is a short-lived signed token (5 minutes), single-use.
   `POST /auth/tfa/{challenge} {code}` completes login and sets the session.
-- `DELETE /auth/tfa/{challenge} {code}` cancels/revokes a pending TFA challenge.
-- TOTP failures are rate limited: 5 per 5 minutes per account, then 423/429.
+- `DELETE /auth/tfa/{challenge} {code}` verifies the code and **disables TFA** for the
+  challenge's user, revokes the challenge, and returns success without creating a
+  session. This is the client's "disable 2FA while logging in" flow; it is not merely a
+  cancel. Form callers receive a 303 to the app. (A logged-in user can also disable via
+  `DELETE /user/tfa`.)
+- TOTP failures are rate limited: 5 attempts per challenge, then 423/429; 10 failures
+  per account per 15 minutes, then a 15-minute lockout.
 - Recovery codes can be used in place of TOTP.
 
 ### 5.6 OAuth2
@@ -391,10 +410,16 @@ Public API clients use the authorization-code flow documented at
     client's registered redirects (no wildcard, no prefix match). Reject with a
     redirect containing `error=invalid_request` when the redirect is valid, otherwise
     render a 400 error page (never redirect to an unvalidated URI).
-  - Render a consent page listing the client name, site, and the account. On approval,
-    create a one-time authorization code (60 seconds, hashed at rest) bound to
-    client, user, redirect URI, and PKCE challenge; redirect with `code` and `state`.
-  - Denial redirects with `error=access_denied`.
+  - Render a consent page listing the client name, site, and the account, with a form
+    that POSTs back to `/oauth/authorize` with `decision=approve|deny`, `client_id`,
+    `redirect_uri`, `state`, `code_challenge`, and a CSRF token bound to the session and
+    pending request. Never auto-approve. The POST validates the CSRF token and uses
+    the **stored** redirect URI, not an arbitrary form value.
+  - On approval, create a one-time authorization code (60 seconds, hashed at rest)
+    bound to client, user, redirect URI, and PKCE challenge; redirect (303) with `code`
+    and `state`. Denial redirects (303) with `error=access_denied`.
+  - The documented 307 is also acceptable for the initial redirect, but 303 is preferred
+    for browser navigation.
 - `POST /oauth/access_token` accepts JSON or form-encoded:
   - `grant_type=authorization_code`: `code`, `client_id`, `client_secret`,
     `redirect_uri`, optional `code_verifier`. Returns access + refresh token. Code is
@@ -428,7 +453,8 @@ Public API clients use the authorization-code flow documented at
 | JWT handoff | `GET /auth/jwt?done_uri=…` | Requires cookie session; mints short-lived JWT and redirects to `done_uri` with `?token=…` |
 | Social login (web) | `GET /auth/google?redirect=…`, `GET /auth/apple?redirect=…` | OAuth redirect flow, then set cookie and redirect to app |
 | Social login (native) | `GET /auth/google/native?access_token=…`, `GET /auth/apple/native?code=…&identity_token=…&display_name=…` | Verify provider token, set cookie, return `{auth:true}` or `{tfa}` |
-| TFA challenge | `POST /auth/tfa/{challenge}` | `{code}`, sets cookie |
+| TFA challenge | `POST /auth/tfa/{challenge}` | `{code}` JSON or form; sets cookie; form gets 303 |
+| TFA disable during login | `DELETE /auth/tfa/{challenge}` | `{code}`; disables TFA, no session |
 
 `done_uri` MUST be restricted to configured schemes: `https`, `http` (dev only),
 `rnio`, `raindrop`, `rniomacsafari`, and `raindrop` plus the app's own origin. The
@@ -479,6 +505,9 @@ Collection access levels:
 - Shared collections are visible in the collaborator's `collections/all`, `groups`, and
   counts; they are not copied.
 - Only the owner can invite, change roles, remove members, publish/unpublish, or delete.
+  The developer docs' older wording says a `member` "may invite more users"
+  (`developer-site/v1/collections/sharing.md#L20`), but the product docs and current UI
+  say only the owner can invite. Boond follows the product: members cannot re-share.
 - A member may leave (`DELETE /collection/{id}/sharing`).
 - Deleting a collection moves its raindrops (and descendants' raindrops) to Trash, per
   the developer docs (`developer-site/v1/collections/methods.md#L252-L258`).
@@ -531,6 +560,9 @@ model is authoritative; the database is an implementation detail.
 - `files.size` is the configured per-user quota; `files.used` is current storage.
 - `config` is a free-form JSON object with the keys in §6.6. Unknown keys MUST be
   preserved on update.
+- `lastUpdate` MUST advance on every successful `PUT /user` (profile, config, groups,
+  avatar). The web client discards the returned user when `lastUpdate` is unchanged, so
+  failing to bump it breaks group/config saves (`app:src/data/reducers/user.js#L119-L129`).
 - `groups` order is authoritative for root collections. `_id` is `g1`, `g2`, … and is
   generated by the client/server; accept arbitrary strings matching `^g\d+$`.
 
@@ -673,8 +705,8 @@ Boond MUST accept partial updates and preserve unknown keys.
 | `mobile_add_auto_save` | bool | `false` | |
 | `browser_extension_mode` | string | `clipper` | |
 | `acknowledge` | array | `[]` | |
-| `ai_suggestions` | bool | `false` | Boond forces false |
-| `ai_assistant` | bool | `false` | Boond forces false |
+| `ai_suggestions` | bool | `true` | Gates the rules-based suggestion UI; no AI calls |
+| `ai_assistant` | bool | `false` | Hides chat/Stella; no AI calls |
 
 ### 6.7 System collections
 
@@ -688,7 +720,15 @@ Boond MUST accept partial updates and preserve unknown keys.
 
 System collections do not appear in `GET /collections` or `GET /collections/all`.
 Their counts come from `GET /user/stats` and their contents from
-`GET /raindrops/{0|-1|-99}`.
+`GET /raindrops/{0|-1|-99}`. The stats shape is fixed:
+
+```json
+{"result":true,"items":[{"_id":0,"count":1570},{"_id":-1,"count":34},{"_id":-99,"count":543}],
+ "meta":{"pro":true,"_id":32,"changedBookmarksDate":"2026-01-01T00:00:00.000Z","duplicates":{"count":3},"broken":{"count":31}}}
+```
+
+`items` MUST always be an array containing all three system collections, even when a
+count is zero. The web app maps it directly (`app:src/data/sagas/collections/single.js#L83-L93`).
 
 ### 6.8 `access` and sharing objects
 
@@ -745,9 +785,11 @@ Paths are shown without the `/v1` or `/rest/v1` prefix; both prefixes are requir
 | --- | --- | --- | --- |
 | GET | `/user` | U | Current user |
 | PUT | `/user` | U | Update profile/config/groups/password/email |
-| POST | `/user/avatar` | U | Multipart avatar |
+| PUT | `/user/avatar` | U | Multipart avatar (POST alias) |
 | GET | `/user/stats` | U | System collection counts and metadata |
 | GET | `/user/subscription` | U | Legacy subscription object (free-Pro) |
+| POST | `/user/subscription/google_restore` | U | IAP restore stub (`{valid:false}`) |
+| POST | `/user/subscription/apple_restore` | U | IAP restore stub (`{valid:false}`) |
 | GET | `/user/tfa` | U | Start TFA setup (`secret`, `qrCode`) |
 | POST | `/user/tfa` | U | Enable TFA with `{code}` |
 | DELETE | `/user/tfa` | U | Disable TFA with `{code}` |
@@ -768,7 +810,7 @@ Paths are shown without the `/v1` or `/rest/v1` prefix; both prefixes are requir
 | POST | `/oauth/client` | U | Create app |
 | PUT | `/oauth/client/{id}` | U | Update app |
 | DELETE | `/oauth/client/{id}` | U | Delete app |
-| PUT | `/oauth/client/{id}/revoke` | U | Revoke all tokens |
+| PUT | `/oauth/client/{id}/revoke` | U | Owner: revoke all tokens; connected user: revoke own connection |
 | PUT | `/oauth/client/{id}/icon` | U | Multipart icon |
 | PUT | `/oauth/client/{id}/reset_secret` | U | Rotate secret |
 | GET | `/oauth/client/{id}/test_token` | U | Read existing test token |
@@ -851,7 +893,7 @@ Paths are shown without the `/v1` or `/rest/v1` prefix; both prefixes are requir
 | GET | `/import/url/parse` | U | Parse metadata for a URL |
 | GET/POST | `/import/url/exists` | U | Check existing URLs |
 | GET | `/import/url/iframeable` | U | Check whether a URL can be iframed |
-| POST | `/import/file` | U | Parse/import an uploaded file |
+| PUT | `/import/file` | U | Parse/import an uploaded file (POST alias) |
 | GET | `/backups` | U | List backups |
 | GET | `/backup` | U | Generate a backup |
 | GET | `/backup/{id}.{format}` | U | Download backup (`html`, `csv`) |
@@ -863,7 +905,7 @@ Paths are shown without the `/v1` or `/rest/v1` prefix; both prefixes are requir
 | GET | `/healthz` | A | Liveness |
 | GET | `/readyz` | A | Readiness (DB/storage/queue) |
 | GET | `/favicon/{domain}` | A | Favicon proxy/cache (replaces `rdl.ink/favicon`) |
-| GET | `/render/{encodedURL}` | A | Thumbnail/screenshot (optional; replaces `rdl.ink/render`) |
+| GET | `/render/{encodedURL}` or `/render?url=` | A | Thumbnail/screenshot (optional; replaces `rdl.ink/render`) |
 | GET | `/version` | A | Build/version metadata |
 | GET | `/sitemap.xml` | A | Public profiles/collections sitemap |
 | GET | `/robots.txt` | A | Crawl policy |
@@ -933,6 +975,11 @@ client retries the whole chunk on failure.
 Semantics:
 
 - Only provided fields change. `null` clears a nullable field; `""` for text sets empty.
+- `media` and `cover` are **replace** operations on a single-item update: the client
+  sends the full desired media array and sends `media:[]`/`cover:""` to clear. Batch
+  update is different: `media` and `tags` append, and `[]` clears (§8.3). This asymmetry
+  is required by the screenshot flow, which sends `[...existing, {link:"<screenshot>"}]`
+  (`app:src/data/sagas/bookmarks/single.js#L284-L295`).
 - Moving between collections updates both counts, `order` positions, `lastAction` on
   both, and preserves the raindrop ID.
 - Updating `link` recomputes `domain`, duplicate key, broken status (reset to false and
@@ -961,9 +1008,12 @@ Semantics:
 - `DELETE /raindrops/{collectionId}` with `{ids:[…]}` or `?dangerAll=true`:
   - For `collectionId != -99`: trash all matching items (same as single delete).
   - For `collectionId == -99`: permanently delete all matching items.
-  - `dangerAll=true` means "all items matching the current search/sort scope", not
-    literally all rows, unless the query is empty. This is a destructive admin-style
-    flag; require the same ownership checks as the list query.
+  - Selector: a non-empty `ids` array wins; otherwise `dangerAll=true` selects every
+    item in the path's collection scope (including `0` = all accessible active items,
+    `-1` = Unsorted, `-99` = Trash), even when `search` is empty. `perpage` is ignored.
+    This is the client's "select all" contract. Without `ids` or `dangerAll=true`,
+    return 400 `ids` ("nothing selected"). Apply the same ownership checks as the list
+    query; `dangerAll` is an explicit destructive intent, not an admin bypass.
   - Return `{result:true,"modified":N}`.
 - `DELETE /collection/-99`: empty Trash permanently. Return `{result:true}`.
 - Deleting a collection moves its direct raindrops and all descendants' raindrops to
@@ -1022,9 +1072,9 @@ Accepted `sort` values:
 
 The app's sort map includes `sort`, `-created`, `created`, `title`, `-title`, `domain`,
 `-domain`, `score` (`app:src/data/helpers/bookmarks/blankSpace.js#L17-L26`). Invalid
-values MUST fall back to `-created` (the app does this client-side too). The
-documentation's `-sort` is deprecated but MUST be accepted as an alias for `-sort`
-manual order.
+values MUST fall back to `-created` (the app does this client-side too). `sort` is
+manual order ascending; `-sort` is manual order descending. Both are valid; the
+developer docs only list `-sort`, so accept it for compatibility.
 
 For `sort=score`, rank by weighted full-text relevance; if no search is present, fall
 back to `-created`. Ties break by `-created`, then `_id`.
@@ -1132,7 +1182,7 @@ Highlights are subdocuments of a raindrop on the wire, but separate rows in Boon
 
 **URL parse** — `GET /import/url/parse?url=…`
 
-- Fetch the URL with a 10-second connect / 20-second total timeout, max 10 redirects,
+- Fetch the URL with a 5-second connect / 20-second total timeout, max 5 redirects,
   max 5 MiB HTML, `User-Agent: BoondBot/1.0 (+<public URL>)`.
 - Extract `<title>`, meta description, OpenGraph/Twitter title/description/image,
   canonical URL, site name, language, and whether the page looks like an article.
@@ -1155,12 +1205,15 @@ Highlights are subdocuments of a raindrop on the wire, but separate rows in Boon
 
 **URL existence** — `GET /import/url/exists?url=…` and `POST /import/url/exists {urls:[…]}`
 
-- Normalize each URL with the duplicate key. Return IDs of matching active raindrops.
+- Normalize each URL with the duplicate key. Return IDs of matching active raindrops,
+  **oldest first** (the clients use `ids[0]` as the canonical ID; `app:.../bookmarks/draft.js#L40-L45`).
 - `GET` response: `{result:true,"ids":[…]}`.
 - `POST` response MUST include both shapes the clients expect:
-  `{result:true,"ids":[…],"duplicates":[{"link":"original","_id":123}]}`.
-  The import saga consumes `duplicates` and filters by `dup.link`
-  (`app:src/data/sagas/import.js#L143-L155`); the draft flow consumes `ids`.
+  `{result:true,"ids":[…],"duplicates":[{"link":"<input URL>","_id":123}]}`.
+  `duplicates[].link` MUST be the URL **as supplied in the request**, not the stored
+  link, because the import saga filters with `dup.link == link`
+  (`app:src/data/sagas/import.js#L143-L155`). Include `_id` for clients that match by ID.
+  The draft flow consumes `ids`.
 - `result` MAY be false when no matches; clients treat `ids`/`duplicates` as authoritative,
   but to be safe emit `result:true` and empty arrays.
 
@@ -1169,7 +1222,8 @@ Highlights are subdocuments of a raindrop on the wire, but separate rows in Boon
 - HEAD/GET the URL, inspect `X-Frame-Options` and CSP `frame-ancestors`, return
   `{result:true|false}`. Used by the reader to decide whether to embed. Cache for 1 hour.
 
-**File import** — `POST /import/file` multipart field `import`.
+**File import** — `PUT /import/file` multipart field `import` (the clients' upload helper
+always uses PUT; `POST` is accepted as a compatibility alias).
 
 - Max file size 300 MB (zipped files expand with a zip-bomb limit of 2 GiB and 100k
   entries).
@@ -1223,9 +1277,16 @@ Highlights are subdocuments of a raindrop on the wire, but separate rows in Boon
 - `GET /backup`: enqueue a full-account backup. For legacy compatibility return
   `200 text/plain` with "We will send you an email with the export file when it is
   ready." (the documented response); if `Accept: application/json`, return
-  `{result:true,"jobId":"…"}` instead. Send email when ready. Backups include
-  bookmarks, collections, tags, highlights, notes, reminders, and metadata, but not
-  uploaded file bytes (per product docs).
+  `{result:true,"jobId":"…"}` instead. Rate limit to one request per 10 minutes per user;
+  if a backup is already queued/running, return the same message without enqueuing a
+  duplicate. Treat this as a side-effecting GET: ignore obvious prefetch requests
+  (`Sec-Purpose: prefetch`), set `Cache-Control: no-store`, and never include the
+  artifact URL in the response. Send email when ready. Backups include bookmarks,
+  collections, tags, highlights, notes, reminders, and metadata, but not uploaded file
+  bytes or collaborator identities (per product docs). Content in shared collections
+  belongs to the collection owner, so it is included in the owner's backup; do not
+  include collaborator emails, tokens, or private data outside the owner's readable
+  scope.
 - Automatic daily backup when the account changed, retaining 30; all accounts are
   "Pro" so this is always on. Manual backups also count toward retention.
 - `GET /backup/{id}.html` and `.csv`: stream the stored artifact. Support `.zip`
@@ -1275,8 +1336,9 @@ Highlights are subdocuments of a raindrop on the wire, but separate rows in Boon
 - Archive:
   - Capture a single-file HTML (or WARC) copy, strip scripts/ads/trackers, rewrite
     resource URLs to local stored assets or data URIs, max 70 MB, max 60 seconds.
-  - Store `cache.status` transitions: absent → `retry` → `ready` or `failed` /
-    `invalid-origin` / `invalid-timeout` / `invalid-size`.
+  - Store `cache.status` transitions: no row/absent wire field until the first capture
+    is enqueued; then `retry` → `ready` or `failed` / `invalid-origin` /
+    `invalid-timeout` / `invalid-size`. A `ready` row MUST have a stored object.
   - `GET /raindrop/{id}/cache` requires the item to be accessible and the owner's
     archive to exist. Without `?json=1`/`?download`, respond `307` to a signed URL
     (or stream the HTML with `Content-Type: text/html; charset=utf-8`). With
@@ -1293,8 +1355,11 @@ Highlights are subdocuments of a raindrop on the wire, but separate rows in Boon
   - Use the parsed article content if available; otherwise redirect to the original
     URL? For iframe safety, return a minimal page with an "open original" link.
   - Set `Content-Security-Policy: default-src 'none'; img-src * data:; style-src
-    'unsafe-inline'; media-src *; frame-ancestors 'self' <app origins>`.
-- `?html=1` on `GET /raindrop/{id}` returns `{result:true,"item":{…,"html":"<article>…"}}`
+    'unsafe-inline'; script-src 'sha256-<theme-script-hash>'; media-src *;
+    frame-ancestors 'self' <app origins>`. The only script is the tiny theme/font
+    fragment handler, pinned by hash.
+- `?html` (presence) or `?html=1` on `GET /raindrop/{id}` returns
+  `{result:true,"item":{…,"html":"<article>…"}}`
   for the reader (the app calls `raindrop/:id?html`,
   `app:src/data/sagas/bookmarks/html.js#L16`).
 - Screenshot:
@@ -1313,7 +1378,9 @@ Highlights are subdocuments of a raindrop on the wire, but separate rows in Boon
 {"result": true, "lastAction": "2026-01-01T00:00:00.000Z:42", "version": "a1b2c3"}
 ```
 
-- `collectionId=0` means the user's global change token.
+- `collectionId=0` means the user's global change token. Positive IDs, `-1` (Unsorted),
+  and `-99` (Trash) are also valid scopes; the token changes on any change visible in
+  that scope. The client calls `0` on startup and may call `-99` when opening Trash.
 - `lastAction` is an opaque, monotonically increasing token. It changes on any
   mutation that affects the collection's raindrops, tags, counts, sharing, or
   public state. A UUID/ULID or timestamp+counter is fine; clients only compare
@@ -1378,8 +1445,13 @@ Returns top-level:
 <id></-rl-/><url-encoded-link>
 ```
 
-- Ordered newest first; max 200,000 lines or 10 MB; if exceeded, return the most recent
-  and set `X-Boond-Truncated: true`.
+- Ordered newest first. Stream the complete list; do **not** silently truncate. The
+  extension has no pagination and treats absent lines as "not saved", so a partial
+  response is a correctness bug. If an operator cap (`BOOND_LINKS_MAX_BYTES`, default
+  64 MiB) is exceeded, return `413 links_too_large` rather than a partial body.
+- Send `ETag` based on the user's `lastAction` and honor `If-None-Match` with `304` so
+  the extension can refresh cheaply. `Content-Type: text/plain; charset=utf-8` is
+  mandatory; the client only reads text/plain (`app:src/data/modules/api.js#L15-L24`).
 - The extension splits on the literal `</-rl-/>`, then `decodeURIComponent`
   (`app:src/target/extension/background/links.js#L75-L89`). Do not add a header or
   trailing spaces.
@@ -1392,9 +1464,25 @@ Returns top-level:
 
 This is a rules-based suggestion, not AI: rank collections by the user's historical
 co-occurrence of the link's domain/hostname/title tokens, and tags by frequency among
-similar links. If uncertain, return empty arrays. The client gates the UI on `pro`,
-which is always true; it is allowed to return no suggestions. Never call an AI/LLM
-service.
+similar links. If uncertain, return empty arrays. `config.ai_suggestions=true` makes the
+client show the suggestion UI, but this endpoint uses only local frequency/history; it
+never calls an AI/LLM service. `config.ai_assistant=false` keeps the chat UI hidden.
+
+### 8.18 Reminders and push notifications
+
+- `reminder.date` is stored UTC. A scheduler scans due reminders every minute, sends an
+  email, and (if configured) an FCM push to the user's registered devices.
+- Device registration: `POST /user/connect/fcm_device {"token":"…"}`; store the token
+  encrypted/hashed, scoped to the user, upserted per device. Android registers on login
+  (`android:src/push-notifications.js#L13-L16`).
+- FCM payload data-only:
+  `{"type":"raindrop_reminder","link":"<raindrop link>","title":"…","body":"…"}`.
+  The Android client reads `type`, `link` and opens the link
+  (`android:.../fcm/FCM.kt#L30-L44`). Do not put secrets in the payload.
+- If FCM is not configured, email only; if SMTP is also absent, log the reminder and
+  mark it delivered (no infinite retry). Reminders are free for all users.
+- Deleting a device token (logout on mobile) should remove the token if the client sends
+  a revoke; otherwise prune tokens FCM reports as invalid.
 
 ---
 
@@ -1406,16 +1494,20 @@ auth and indexable by search engines.
 - URL forms: `https://{username}.{PUBLIC_PAGE_DOMAIN}/{slug}-{id}` and path fallback
   `https://{PUBLIC_PAGE_DOMAIN}/p/{username}/{slug}-{id}`. Also accept `/{id}` and
   `/{slug}`.
-- Include nested public descendants automatically: a public parent exposes descendants
-  (the product docs say nested collections are included). A child explicitly marked
-  private MUST NOT be exposed, even under a public parent. This is a deliberate safety
-  rule; document it.
+- Include nested public descendants automatically: a public parent exposes all
+  descendants, matching the product's "nested collections are included" rule. A child's
+  `public=false` does not hide it while an ancestor is public. This is a deliberate
+  compatibility decision; operators who need private subtrees must not place them under
+  a public parent. Document this clearly in the UI/release notes and offer an optional
+  strict mode (`BOOND_PUBLIC_DESCENDANTS=explicit`) for deployments that prefer safety
+  over exact product behaviour.
 - Render cover, title, description, owner name/avatar, collection tree, and paginated
   raindrops (default perpage 30, max 50). Respect path-style view params
   `theme=light|dark|auto`, `sort`, `search`, `page`, `perpage` (`/view/...`).
 - `?embed=1` (or the `/share` suffix) renders a compact embeddable widget suitable for
-  iframe; set `X-Frame-Options: ALLOWALL` or CSP `frame-ancestors *` for these routes
-  only.
+  iframe; use CSP `frame-ancestors *` for these routes only. Do not emit
+  `X-Frame-Options: ALLOWALL` (not a valid value); omit XFO or use `ALLOW-FROM` only if
+  a legacy client requires it, with CSP as the real control.
 - `/feed` returns RSS 2.0 with channel title/link/description and items for the newest
   50 raindrops; `pubDate` from `created`; `<link>` is the raindrop link; guid is the
   raindrop ID.
@@ -1619,10 +1711,11 @@ These are not implemented now, but the spec must accommodate them:
 
 - TLS required in production; HSTS on public origins. Secure cookies. Trust proxy
   headers only from configured CIDRs.
-- SSRF protection for URL parse, archive, screenshots, iframeable, broken-link checks:
-  deny loopback, link-local, private, multicast, metadata endpoint `169.254.169.254`,
-  and IPv6 equivalents; resolve DNS and re-check redirects; limit redirects, bytes, and
-  time.
+- SSRF protection for URL parse, archive, screenshots, iframeable, favicon, render,
+  cache/preview fallbacks, and broken-link checks: deny loopback, link-local, private,
+  multicast, metadata endpoint `169.254.169.254`, and IPv6 equivalents; resolve DNS and
+  re-check redirects; limit redirects, bytes, and time. All outbound fetches go through
+  one `SafeFetcher`; no direct `http.Get` elsewhere.
 - HTML sanitization with an allowlist before storing article HTML or rendering previews.
   Strip scripts, event handlers, javascript: URLs, forms, iframes (except allowed
   embeds), and dangerous CSS.
@@ -1694,7 +1787,9 @@ resolved (or explicitly deferred) before the corresponding phase ships:
   Boond uses opaque strings because clients only compare equality.
 - Exact export CSV column order and HTML metadata attributes; Boond uses a documented
   superset that imports cleanly.
-- Whether public parent pages should expose private descendants (Boond says no).
+- Public descendants: Boond defaults to the product's inherit rule (all descendants of
+  a public parent are public); an operator can opt into `explicit` mode. Confirm against
+  a live public collection before freezing.
 - OAuth consent page styling and whether `response_type` is ever omitted.
 - Whether notes/excerpts are included in full-text search by default (Boond includes
   them; docs say yes).

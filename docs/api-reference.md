@@ -71,6 +71,10 @@ Public. JSON:
 - `password` min 8.
 - `recaptcha` accepted and ignored in self-hosted Boond unless
   `BOOND_RECAPTCHA_SECRET` is configured; then verify with Google.
+- The shared client sends `email || "0"` when the field is empty
+  (`app:src/data/sagas/user.js#L129`); Boond MUST reject the literal `"0"` (and any
+  non-email) with 400 `email_required`. Remove the `|| "0"` fallback in the client
+  patch.
 - Creates user, default config, default group, sends verification email.
 - Response: `{"result":true,"user":{…}}`; 409 if email/username taken.
 - The web client immediately calls login after signup.
@@ -171,14 +175,17 @@ Native mobile login. `provider` ∈ `google`, `apple`.
 used, sets session cookie, and:
 
 - JSON: `{"result":true}`
-- Form: 303 to `redirect` (validated) or app.
+- Form (`application/x-www-form-urlencoded`): 303 to `redirect` (validated) or app,
+  with the session cookie set.
 
 Invalid code: 401; 5 failures lock the challenge for 15 minutes.
 
 ### 2.12 `DELETE /auth/tfa/{challenge}`
 
-`{"code":"…"}`. Cancels a pending challenge; used by the "disable 2FA while logging
-in" flow. Returns `{"result":true}`.
+`{"code":"…"}` or form `code`. Verifies TOTP/recovery, disables TFA for the challenge's
+user, revokes the challenge, and returns `{"result":true}` **without creating a
+session**. This is the "disable 2FA while logging in" flow. Form callers get a 303 to
+the app. Wrong code: 401.
 
 ---
 
@@ -233,15 +240,16 @@ Body is a partial user. Accepted keys:
 | `groups` | replace whole groups array; validate IDs exist and are accessible roots; `_id` `g\d+` |
 | `avatar` | URL string only for internal use; upload via `/user/avatar` |
 
-Response: full `user`. Errors: 400 `email required`, `oldpassword incorrect`, or
-`config.<key>` for invalid config.
+Response: full `user` with `lastUpdate` advanced to the server's current time, even
+when only `config` or `groups` changed. Errors: 400 `email required`,
+`oldpassword incorrect`, or `config.<key>` for invalid config.
 
 Groups are the only persistence of root ordering. Validate that each `collections[]`
 ID is a root collection accessible to the user and appears in at most one group; do not
 silently rewrite. The client sends the entire array after every group operation
 (`app:src/data/sagas/collections/groups.js#L30-L35`).
 
-### 3.3 `POST /user/avatar`
+### 3.3 `PUT /user/avatar` (POST alias)
 
 Multipart field `avatar`. Max 10 MB, image MIME by sniff. Square-crop to 512×512,
 store under `avatars/{user}/{hash}.webp`, update user. Response `{"result":true,"user":{…}}`.
@@ -279,6 +287,13 @@ Free-Pro entitlement:
 ```
 
 The app stores and displays this; no endpoint gates on it. Never return 402.
+
+IAP restore is a compatibility stub for unpatched Android/Safari builds:
+`POST /user/subscription/google_restore` and `POST /user/subscription/apple_restore`
+accept the receipt payload and return `{"result":true,"valid":false}` with HTTP 200.
+This lets the client finish its flow without acknowledging a real purchase. Never call
+Google/Apple receipt validation, never grant anything, and never return `valid:true`.
+The patched client removes the IAP flow entirely.
 
 ### 3.6 2FA
 
@@ -319,6 +334,10 @@ account via a cross-site GET.
 - `GET /user/connect/{provider}/revoke`: revoke tokens, set enabled false, redirect to
   `BOOND_APP_URL/settings/account` or `/settings/backups`.
 - Unconfigured providers: 501 `not_configured`.
+- Accept a trailing slash (`/user/connect/{provider}/`) because the web app builds the
+  URL with an empty suffix when connecting (`app:src/routes/settings/account/connect.js#L60`).
+- On callback failure, redirect to the app settings page with
+  `?connect_error=conflict|denied|failed`; the app reads this query to show a message.
 - FCM is a POST endpoint, not a redirect: `POST /user/connect/fcm_device {"token":"…"}`
   upserts a device token for the user; return `{"result":true}`. Treat the token as
   secret; never echo it.
@@ -371,7 +390,15 @@ Return `{"result":true}`.
 
 ### 4.5 `PUT /oauth/client/{id}/revoke`
 
-Revoke all access/refresh/test tokens for this app. Return `{"result":true}`.
+Authorization depends on the caller:
+
+- If the caller owns the client: revoke all access/refresh/test tokens for the app and
+  remove all users' connections. This is the developer "revoke all tokens" action.
+- Otherwise: revoke only the caller's own tokens for this app (the connections page's
+  "disconnect"). Do not let a user revoke another user's connection.
+
+Return `{"result":true}`. 404 if the client does not exist or the caller has no
+connection and is not the owner.
 
 ### 4.6 `PUT /oauth/client/{id}/icon`
 
@@ -463,7 +490,10 @@ Body:
 - `sort`/`order`: if omitted, append (max sibling sort + 1). If provided, insert and
   renumber siblings.
 - `slug`: generated from title, lowercased, ASCII, `-` separated, unique per user;
-  maximum 80 chars. If empty, use `collection`.
+  maximum 80 chars. If empty, use `collection`. Once created, the slug is stable:
+  changing the title does **not** regenerate it, so existing public links keep working.
+  An explicit `slug` update is allowed only if the caller owns the collection and the
+  new slug is unique; old links then 404 (documented).
 - `cover`: accept string or array; normalize to zero/one-element array.
 - `color`: validate `^#[0-9a-fA-F]{6}$`; default from title hash if absent (the UI has a
   deterministic color helper; the server may use any stable color).
@@ -658,7 +688,7 @@ Body fields:
 | `title` | string | no | ≤1000 |
 | `excerpt` | string | no | ≤10000 |
 | `note` | string | no | ≤10000 |
-| `type` | string | no | enum; inferred if absent |
+| `type` | string | no | enum (`link`, `article`, `image`, `video`, `document`, `audio`, `book`); inferred if absent. `book` is a Boond superset for EPUB uploads; docs list six values |
 | `tags` | string[] | no | ≤100 tags, each ≤100 |
 | `media` | object[] | no | `{link,type?,width?,height?,screenshot?}` |
 | `cover` | string | no | URL or `<screenshot>` |
@@ -676,7 +706,8 @@ collection.
 
 ### 7.4 `POST /raindrops`
 
-`{"items":[…]}`. Max 1000. Atomic. Response `{"result":true,"items":[…]}` preserving
+`{"items":[…]}`. Max 1000. Atomic. The JSON body limit MUST be at least 32 MiB so a
+1000-item batch at maximum field sizes fits; response `{"result":true,"items":[…]}` preserving
 input order. Each item is created as in §7.3. For performance, validate all items
 first, then insert in one transaction. Empty array: 400.
 
@@ -693,8 +724,10 @@ Partial update. Accepted fields are the create fields plus:
 - `tags`: replace the full set for single update.
 - `reminder`: set/clear.
 
-Response full item. 404 if inaccessible/permanently deleted. Moving to a collection
-requires write access to both source and target.
+`media` and `cover` replace the existing values on a single-item update; send `media:[]`
+or `cover:""` to clear. Batch update appends them instead. Response full item. 404 if
+inaccessible/permanently deleted. Moving to a collection requires write access to both
+source and target.
 
 ### 7.6 `PUT /raindrops/{collectionId}`
 
@@ -777,12 +810,18 @@ Errors same as upload (without `no file` integer? use `-1` for no file).
 
 Plain text, one line per active accessible raindrop:
 `<id></-rl-/><percent-encoded-link>`. Content-Type `text/plain; charset=utf-8`.
-Max 10 MB / 200k lines; include files and articles. Used by the extension's badge.
+Stream the complete list (no truncation; 413 if an operator cap is exceeded), send
+`ETag` and honor `If-None-Match`, include files and articles. Used by the extension's
+badge, which cannot page.
 
 ### 7.14 Recent searches
 
 - `GET /raindrops/recent/search` → `{"result":true,"items":[{"_id":"query","collectionRef":0}]}`.
-- `DELETE /raindrops/recent/search` → `{"result":true,"modified":N}`.
+- `DELETE /raindrops/recent/search` → `{"result":true,"modified":N}`. `modified` MUST be
+  greater than zero when rows were deleted; the client treats zero as an error
+  (`app:src/data/sagas/bookmarks/recent.js#L62-L66`). If there are no rows, return
+  `{"result":true,"modified":0}` (the client may show an error, but there is nothing to
+  clear; document it).
 - Record a search only for authenticated list requests with a non-empty `search`,
   debounced to one write per query per 10 seconds; max 20 per user.
 
@@ -805,6 +844,8 @@ Kept for old clients; no new features.
 ```
 
 Counts exclude Trash. Sort by count desc then name, unless `tagsSort=_id` (name asc).
+Accept and ignore `perpage`/`page` (the client may reuse the list helper); tags are not
+paginated.
 
 ### 8.2 `PUT /tags/{collectionId}`
 
@@ -864,6 +905,8 @@ Response (flat, not an envelope):
 - `created` last 24 months present; `lang` only when detected.
 - Counts respect `search` and scope; Trash excluded unless `collectionId=-99`.
 - `types` includes `link` if present, despite the docs' example omitting it.
+- `perpage` is accepted and ignored on this endpoint (the web client reuses its list
+  query helper, so it may send `perpage=40`); filters are aggregate, not paginated.
 
 ---
 
@@ -902,7 +945,7 @@ Return `result:true` with empty arrays when none; clients also accept `result:fa
 Query `url`; HEAD/GET with short timeout; return `{"result":true}` or
 `{"result":false}`. Cache 1 hour. Never fetch private hosts.
 
-### 10.4 `POST /import/file`
+### 10.4 `PUT /import/file` (POST alias)
 
 Multipart `import`. See SPEC §8.9 and [`import-export.md`](import-export.md).
 Response is a folder tree plus `count`:
@@ -957,7 +1000,9 @@ We will send you an email with the export file when it is ready.
 
 Also support `Accept: application/json` → `{"result":true,"jobId":"…"}` for
 automation. Rate limit 1 per 10 minutes per user; if a job is already queued, return
-the same message.
+the same message. Ignore obvious prefetch requests and set `Cache-Control: no-store`.
+Do not include the artifact URL in the response; the email links to the authenticated
+backups page.
 
 ### 11.4 `GET /backup/{id}.{format}`
 
@@ -981,7 +1026,7 @@ artifact with `Content-Disposition: attachment`. 404 if unknown/expired/not owne
 - `GET /favicon/{domain}`: fetch `<domain>/favicon.ico`, then parse HTML for
   `<link rel=icon>`, cache bytes for 7 days, return PNG/ICO with long cache. Reject
   non-http(s), private hosts, >1 MB.
-- `GET /render/{encodedURL}`: optional thumbnail. Return a generated PNG/WebP for a URL
+- `GET /render/{encodedURL}` or `GET /render?url=…`: optional thumbnail. Return a generated PNG/WebP for a URL
   if a browser/renderer is configured; otherwise 501 `render_not_configured`. Cache by
   URL hash. This replaces `https://rdl.ink/render/...` for the patched clients.
 - Both are anonymous but rate-limited by IP; no cookies.

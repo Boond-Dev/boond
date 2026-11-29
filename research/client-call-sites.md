@@ -36,7 +36,7 @@ shallow reference checkouts used for this analysis.
 | confirm email | POST `auth/email/confirm` | `#L302` |
 | form login | POST `{API}/auth/email/login` | `app:src/routes/account/login/index.js#L28` |
 | form TFA | POST `{API}/auth/tfa/{token}` | `app:src/routes/account/tfa/login.js#L37` |
-| social start | GET `{API}/auth/google|apple?redirect=` | `app:src/routes/account/social/index.js#L23` |
+| social start | GET `{API}/auth/{google,apple}?redirect=` | `app:src/routes/account/social/index.js#L23` |
 | desktop login link | GET `{API}/auth/jwt?done_uri=rnio://account/jwt` | `app:src/routes/account/electron/index.js#L30` |
 | account delete | GET `{API}/user/remove` | `app:src/routes/settings/account/remove.js#L14` |
 | connect provider | GET `{API}/user/connect/{key}[/revoke]` | `app:src/routes/settings/account/connect.js#L60`; `settings/backups/cloud.js#L39` |
@@ -109,7 +109,7 @@ shallow reference checkouts used for this analysis.
 | recent tags | GET `tags/recent` | `tags/recent.js#L25` |
 | filters | GET `filters/{collectionId}?...&tagsSort=` | `filters.js#L96-L99` |
 | covers search | GET `collections/covers/{query}` | `covers.js#L19` |
-| import file | POST `import/file` (multipart `import`) | `import.js#L17` |
+| import file | PUT `import/file` (multipart `import`) | `import.js#L17` |
 | duplicates before import | POST `import/url/exists` `{urls}` | `#L145` |
 | import create | POST `raindrops` | `#L159` (chunks of 500) |
 | backups list | GET `backups` | `backups.js#L11` |
@@ -181,7 +181,7 @@ submodule was empty in the shallow clone, so the call list is taken from `raindr
 | `GET /raindrop/preview/{id}` | iframe reader (web/Android) |
 | `GET /raindrop/{id}/file?download` | file download |
 | `GET /raindrop/{id}/cache?json=1` | cache URL resolver |
-| `GET /raindrop/{id}/highlights.txt|csv` | highlight export |
+| `GET /raindrop/{id}/highlights.{txt,csv}` | highlight export |
 | `GET /raindrops/{id}/export.txt` | text export (UI offers it) |
 | `GET /user/connect/fcm_device` (POST) | Android push |
 | `GET/POST /oauth/client/{id}/test_token` | developer UI |

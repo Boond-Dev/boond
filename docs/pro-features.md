@@ -38,7 +38,7 @@ maps each feature to its server behaviour, client gate, and implementation work.
 | Import/export | Free | settings | all formats | parsers/exporters | no |
 | API access | Free | developer settings | OAuth/test tokens | OAuth | no |
 | Cloud backups (Dropbox/GDrive/OneDrive) | Pro | backups cloud tab | endpoints exist; providers optional | OAuth/storage adapters | provider-specific |
-| AI suggestions/assistant | Pro | `isPro` + AI config | **removed** | 501, config false | hide AI links |
+| AI suggestions/assistant | Pro | `isPro` + AI config | suggestions are rules-based; assistant removed | 501 for AI chat; `ai_suggestions=true`, `ai_assistant=false` | relabel/remove AI copy |
 | MCP | Pro | MCP docs | **removed** | 501 | no |
 
 ## 3. Client gates and how they resolve
@@ -52,7 +52,7 @@ maps each feature to its server behaviour, client gate, and implementation work.
 | Suggested tags/collections | `app:src/co/bookmarks/edit/form/...` | shows suggestions (rules-based) |
 | Automatic backups | `app:src/routes/settings/backups/automatic.js#L13-L25` | shows "learn more" |
 | Cloud backups | `app:src/routes/settings/backups/cloud.js#L31-L47` | checkboxes enabled |
-| AI settings | `app:src/routes/settings/app/ai.js` | hidden via `ai_suggestions=false`/`ai_assistant=false` |
+| AI settings | `app:src/routes/settings/app/ai.js` | assistant hidden via `ai_assistant=false`; suggestions flag stays true for the non-AI endpoint |
 | Upgrade prompts | `app:src/co/user/upgrade/index.js` | should not appear once `pro=true`; remove in patch |
 
 The server does not need to know about these files; it only emits `pro`, `config`, and
@@ -166,7 +166,7 @@ Raindrop URLs, not reimplement gating.
 | Tags per raindrop | 100 | — |
 | Tag length | 100 | — |
 | Highlights per raindrop | 100 | — |
-| Collaborators per collection | unlimited | soft cap 1000 |
+| Collaborators per collection | unlimited (accepted) | pending email invites: 100 per collection |
 | File upload / user | 100 GB | `BOOND_USER_QUOTA_BYTES` |
 | Single file | 300 MB | `BOOND_MAX_UPLOAD_BYTES` |
 | Import file | 300 MB | `BOOND_MAX_IMPORT_BYTES` |
@@ -201,7 +201,8 @@ When a limit is exceeded:
 
 Out of scope, and actively hidden:
 
-- `config.ai_suggestions=false`, `config.ai_assistant=false`.
+- `config.ai_assistant=false` hides chat; `config.ai_suggestions=true` is kept for the
+  rules-based local suggestions endpoint (no AI call).
 - `/v1/ai/*`, `/v2/ai/*`, `/rest/v2/ai/*` → 501.
 - No calls to OpenAI/Anthropic/Google/embedding services.
 - No semantic search; `sort=score` uses lexical ranking only.

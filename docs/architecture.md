@@ -23,7 +23,7 @@ services. It is a behavioural reconstruction: what the clients force the backend
 | `pleaseParse` triggers background metadata extraction | `developer-site/v1/raindrops/single.md#L36-L51`; `app:src/data/sagas/bookmarks/single.js#L79-L98` | Async parse queue/worker |
 | `cover:"<screenshot>"` requests a screenshot | `app:src/data/sagas/bookmarks/single.js#L274-L311`; `multiple.md#L97` | Async headless-browser/screenshot service |
 | `cache.status` has async states (`retry`, `failed`, `invalid-*`) | `developer-site/v1/raindrops/README.md#L34-L36` | Async archive/cache pipeline with retries and failure classes |
-| `POST /import/file` parses a whole bookmark file synchronously into a tree | `developer-site/v1/import.md#L126-L198`; `app:src/data/sagas/import.js#L13-L32` | Parser service/module, possibly in-process |
+| `PUT /import/file` parses a whole bookmark file synchronously into a tree | `developer-site/v1/import.md#L126-L198`; `app:src/data/sagas/import.js#L13-L32` | Parser service/module, possibly in-process |
 | Backups are generated asynchronously and emailed | `developer-site/v1/backups.md#L41-L52`; help centre | Job queue + artifact storage + email |
 | Broken links and duplicates are facets with counts | `developer-site/v1/filters.md#L11-L20`; help centre | Periodic scanners/aggregators |
 | Sharing is per-collection with inherited nested access | `developer-site/v1/collections/sharing.md`; help centre | ACL model and recursive permission checks |
@@ -433,10 +433,12 @@ Write a single SQL predicate/CTE and reuse it. For list endpoints, resolve the s
 accessible collection IDs once per request, then filter raindrops by
 `collection_id = ANY($ids)`. Never loop queries per item.
 
-Public pages apply an additional filter: only public collections and their public
-descendants; a private descendant under a public parent is excluded. (The product docs
-say nested collections are included automatically; Boond treats "private" as an explicit
-override for safety. Record this in the release notes.)
+Public pages apply an additional filter. By default (`BOOND_PUBLIC_DESCENDANTS=inherit`)
+a public parent exposes all descendants, matching the product's "nested collections are
+included automatically" rule. A child's `public=false` does not hide it. Operators can
+set `explicit` to require every descendant to be independently public; document the
+trade-off. Apply the same predicate to the page, tree, RSS, sitemap, and anonymous API
+reads so they cannot diverge.
 
 ## 9. Storage and media
 

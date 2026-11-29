@@ -6,8 +6,11 @@ specification effort. Update it before each commit. Newest entries go at the top
 
 ## Now
 
-- Reconciling the detailed chapters with the canonical spec and the adversarial review.
-- Finalising the Go implementation plan, test/conformance plan, and open decisions.
+- Reconciled the canonical spec, chapters, Go implementation plan, and test plan after
+  the adversarial review; fixed all blockers (upload verbs, body limit, select-all,
+  public descendants, backup/remove shape, OAuth revoke scope, links truncation, AI
+  suggestion gate).
+- Final consistency pass on DDL order, route coverage, table formatting, and links.
 
 ## Next
 
@@ -57,3 +60,23 @@ specification effort. Update it before each commit. Newest entries go at the top
 - Committed and pushed `9d67b1b`.
 - Kicked off parallel reviews: Go implementation plan, test/conformance plan, and an
   adversarial spec consistency review.
+
+### 2026-11-29 — Review and reconciliation
+
+- Finished `docs/implementation-plan.md` (Go module/layout, libraries, config,
+  interfaces, milestones, risks) and `docs/testing.md` (test pyramid, contract matrix,
+  security/load/conformance gates).
+- Ran an adversarial review (`research/spec-review.md`) and fixed all blockers:
+  - uploads are PUT (`POST` alias) for avatar/import;
+  - JSON body limit raised to 32 MiB for 1000-item batches;
+  - `dangerAll` select-all semantics documented for `0`/`-1`/`-99`;
+  - public descendants default to inherit, with an explicit strict mode;
+  - `GET /backup` is text/plain by default; account deletion is GET-confirm + POST;
+  - OAuth `/revoke` is owner-all vs connected-user-self;
+  - `raindrops/links` streams completely (no silent truncation) with ETag;
+  - `ai_suggestions=true` for the rules-based suggestion UI, assistant false.
+- Reconciled the DDL (table order, FKs, archives `ready` check, `removed`,
+  `highlights_text`, OAuth scope/test token, auth tables), search ranking, and the
+  testing plan's module/route assumptions.
+- Added `research/client-call-sites.md` with all 83 web/Android call sites plus hidden
+  extension/desktop calls.
