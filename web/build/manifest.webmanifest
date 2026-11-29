@@ -1,0 +1,50 @@
+{
+  "icons": [
+    {
+      "src": "/assets/icon_512x512.519be4343f3573c0ad8f3b8b09564827.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/assets/icon_512x512.fb6fceee7da1f79f22748ea7eb6d9cf5.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ],
+  "name": "Raindrop.io",
+  "short_name": "Raindrop",
+  "orientation": "any",
+  "display": "standalone",
+  "start_url": "/",
+  "description": "All in One Bookmark Manager",
+  "categories": [
+    "productivity",
+    "news"
+  ],
+  "display_override": [
+    "window-controls-overlay",
+    "minimal-ui"
+  ],
+  "background_color": "#0F0F47",
+  "related_applications": [
+    {
+      "platform": "play",
+      "url": "https://play.google.com/store/apps/details?id=io.raindrop.raindropio",
+      "id": "io.raindrop.raindropio"
+    },
+    {
+      "platform": "itunes",
+      "url": "https://apps.apple.com/app/id1021913807"
+    },
+    {
+      "platform": "chrome_web_store",
+      "url": "https://chromewebstore.google.com/detail/ldgfbffkinooeloadekpmfoklnobpien",
+      "id": "ldgfbffkinooeloadekpmfoklnobpien"
+    }
+  ],
+  "edge_side_panel": {
+    "preferred_width": 400
+  }
+}

@@ -11,10 +11,11 @@ The purpose of this repository is to specify the server precisely enough that:
 3. all former Raindrop.io **Pro** features except AI/ML integrations are available to
    every user for free on a self-hosted instance.
 
-The repository contains the completed reverse-engineering specification **and** the
-first implementation milestone of the Go server: configuration, PostgreSQL schema,
-cookie/bearer auth, users, collections, raindrops, tags, filters, and basic search.
-The full contract and reconstructed architecture live under [`docs/`](docs/README.md).
+The repository contains the completed reverse-engineering specification, the Go
+server, and a separately built web client. The client is an unofficial,
+connection-only patch of the MIT-licensed Raindrop.io web app; it is not bundled into
+the Go binary. The full contract and reconstructed architecture live under
+[`docs/`](docs/README.md).
 
 > Boond is not affiliated with or endorsed by Raindrop.io. Raindrop.io's source
 > repositories are used only as behavioural references. Client code is not copied into
@@ -27,7 +28,8 @@ The full contract and reconstructed architecture live under [`docs/`](docs/READM
 | [`SPEC.md`](SPEC.md) | Canonical, implementation-ready server specification |
 | [`cmd/boond/`](cmd/boond/) | Go entrypoint (`serve`, `migrate`, `version`) |
 | [`internal/`](internal/) | Config, domain, store, auth primitives, and HTTP API |
-| [`docker-compose.yml`](docker-compose.yml) | Local PostgreSQL + API stack |
+| [`docker-compose.yml`](docker-compose.yml) | PostgreSQL + API stack |
+| [`web/`](web/) | Prebuilt self-hosted web client, connection overrides, Caddy example |
 | [`docs/`](docs/README.md) | Detailed chapters that make up the specification |
 | [`docs/architecture.md`](docs/architecture.md) | Reconstructed Raindrop.io architecture + Boond target design |
 | [`docs/api-reference.md`](docs/api-reference.md) | Endpoint-by-endpoint wire contract |
@@ -84,7 +86,8 @@ Requires Go 1.27+ and PostgreSQL 16+. Docker is the quickest path:
 
 ```sh
 cp .env.example .env
-docker compose up -d --build
+docker compose pull
+docker compose up -d
 curl http://localhost:8080/healthz
 ```
 
@@ -119,6 +122,8 @@ Database migrations are embedded in the binary and applied by `serve` unless
   checks, quotas, and authenticated file downloads.
 - OAuth: client CRUD/secret rotation, test tokens, authorization codes with PKCE,
   refresh/password grants, connection listing, and bearer access tokens.
+- Web client: prebuilt upstream UI with connection-only overrides; same-origin Caddy
+  deployment and runtime `/config.js` for a custom API origin. See [`web/README.md`](web/README.md).
 - Import/export: Netscape/CSV/JSON/TXT/ENEX/ZIP import previews, HTML/CSV/TXT/ZIP
   exports, and background-style HTML/CSV backups with downloads.
 - Auth extras: TOTP 2FA with recovery codes, single-use desktop JWT handoff, password
@@ -141,9 +146,9 @@ stubbed (explicit `501`): social sign-in configuration. See
 
 ## Status
 
-**Specification: complete draft, reviewed against the client call sites and the public
-API docs. Server: first vertical slice implemented and integration-tested against
-PostgreSQL.** The next milestone is OAuth/token auth and sharing/public pages, followed
-by uploads/files and import/export. See [`PROGRESS.md`](PROGRESS.md) for the live status
-and [`docs/open-questions.md`](docs/open-questions.md) for the remaining protocol
-decisions.
+**Specification: complete draft. Server: core API, auth, collections, raindrops, tags,
+filters, search, sharing/public pages, uploads, OAuth, imports/exports, backups,
+archives, and reminders are implemented and integration-tested against PostgreSQL.**
+The web client is available as a separately deployed static bundle in [`web/`](web/).
+Social sign-in remains unconfigured (`501`) until provider credentials are supplied.
+See [`PROGRESS.md`](PROGRESS.md) for the running log.

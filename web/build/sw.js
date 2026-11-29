@@ -1,0 +1,1 @@
+addEventListener("install",function(n){}),addEventListener("fetch",function(n){});

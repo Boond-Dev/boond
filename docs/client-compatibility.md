@@ -1,8 +1,10 @@
 # Client compatibility
 
-This chapter plans how the official Raindrop.io clients can be pointed at Boond later.
-No client patches are implemented in this phase, but the server must expose every knob
-and alias those patches will need.
+This chapter plans how the official Raindrop.io clients can be pointed at Boond.
+The web client connection patch is implemented in [`../web/`](../web/README.md):
+the UI is unchanged, with only API/app/public URL constants, runtime `/config.js`,
+redirect hosts, CSP hosts, and upstream telemetry disabled. Extension, desktop, and
+Android patches remain future work; the server exposes the knobs and aliases they need.
 
 ## 1. Hard-coded hosts and URLs
 

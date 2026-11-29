@@ -4,9 +4,11 @@ _refs/
 *.test
 *.out
 dist/
+.webbuild/
+web/node_modules/
 bin/
 coverage/
-data/
+/data/
 .env
 .env.*
 !.env.example

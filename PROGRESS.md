@@ -36,6 +36,20 @@ specification effort. Update it before each commit. Newest entries go at the top
 
 ## Log
 
+### 2026-11-29 — Self-hosted web client and live smoke test
+
+- Added `web/`: a prebuilt, connection-only patch of the upstream MIT web client.
+  UI/routes are untouched; only API/app/public URLs, redirect hosts, CSP/preconnect
+  hosts, telemetry, and a runtime `/config.js` are changed.
+- Added same-origin Caddy example and source-override scripts for rebuilding.
+- Live server at `https://boond.003274.xyz` responds `200` on `/healthz` and `/readyz`;
+  unauthenticated `/v1/user` returns `401`.
+- Live smoke test succeeded for signup, login, collection create, raindrop create,
+  list, tags, public toggle, and public page render. The temporary account was removed;
+  soft-deleted rows may remain until the retention purge.
+- Note: the live deployment is the 2026-11-29 image and does not include the new
+  `web/` static bundle until it is deployed separately.
+
 ### 2026-11-29 — Archive capture and cache serving
 
 - Added an SSRF-guarded archive fetcher with private-IP checks at DNS and dial time,
