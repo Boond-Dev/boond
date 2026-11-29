@@ -217,6 +217,15 @@ func TestIntegrationHTTPSharingPublic(t *testing.T) {
 	if res.StatusCode != http.StatusOK || !strings.Contains(string(feed), "<rss") {
 		t.Fatalf("feed status=%d body=%s", res.StatusCode, feed)
 	}
+	res, err = http.Get(ts.URL + "/sitemap.xml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sitemap, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if res.StatusCode != http.StatusOK || !strings.Contains(string(sitemap), "/p/owner/public-work") {
+		t.Fatalf("sitemap status=%d body=%s", res.StatusCode, sitemap)
+	}
 
 	invite := ownerClient.do("POST", fmt.Sprintf("/v1/collection/%d/sharing", cid), map[string]any{"role": "viewer"}, http.StatusOK)
 	link, _ := invite["link"].(string)

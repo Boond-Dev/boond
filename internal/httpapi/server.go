@@ -1,12 +1,15 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"encoding/xml"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -560,8 +563,26 @@ func (s *Server) robots(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) sitemap(w http.ResponseWriter, r *http.Request) {
+	entries, err := s.store.SitemapEntries(r.Context(), 50000)
+	if err != nil {
+		s.fail(w, r, domain.Internal(err))
+		return
+	}
+	base := strings.TrimRight(s.cfg.PublicURL.String(), "/")
+	var b strings.Builder
+	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">`)
+	for _, e := range entries {
+		loc := base + "/p/" + url.PathEscape(e.Username) + "/" + url.PathEscape(e.Slug) + "-" + strconv.FormatInt(e.ID, 10)
+		b.WriteString("<url><loc>")
+		var escaped bytes.Buffer
+		_ = xml.EscapeText(&escaped, []byte(loc))
+		b.Write(escaped.Bytes())
+		b.WriteString("</loc></url>")
+	}
+	b.WriteString("</urlset>")
 	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
-	_, _ = w.Write([]byte(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>`))
+	w.Header().Set("Cache-Control", "public, max-age=300")
+	_, _ = w.Write([]byte(b.String()))
 }
 
 func (s *Server) aiNotImplemented(w http.ResponseWriter) {

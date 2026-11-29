@@ -66,6 +66,41 @@ type PublicCollectionData struct {
 	Embed       bool         `json:"-"`
 }
 
+type SitemapEntry struct {
+	Username string
+	Slug     string
+	ID       int64
+}
+
+func (s *Store) SitemapEntries(ctx context.Context, limit int) ([]SitemapEntry, error) {
+	if limit <= 0 || limit > 50000 {
+		limit = 50000
+	}
+	rows, err := s.DB.Query(ctx, `WITH RECURSIVE public_tree AS (
+		SELECT c.id, c.owner_id, c.slug FROM collections c
+		JOIN users u ON u.id=c.owner_id
+		WHERE c.public AND u.email_confirmed AND u.deleted_at IS NULL
+		UNION
+		SELECT c.id, c.owner_id, c.slug FROM collections c
+		JOIN public_tree p ON c.parent_id=p.id
+	)
+	SELECT u.username::text, p.slug, p.id FROM public_tree p JOIN users u ON u.id=p.owner_id
+	ORDER BY p.id LIMIT $1`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []SitemapEntry{}
+	for rows.Next() {
+		var e SitemapEntry
+		if err := rows.Scan(&e.Username, &e.Slug, &e.ID); err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
 func (s *Store) FindPublicCollection(ctx context.Context, username, slugOrID string) (*PublicCollectionData, error) {
 	var owner PublicOwner
 	var confirmed bool

@@ -36,6 +36,12 @@ specification effort. Update it before each commit. Newest entries go at the top
 
 ## Log
 
+### 2026-11-29 — Public sitemap
+
+- `/sitemap.xml` now lists public collections and inherited public descendants for
+  confirmed owners, using canonical `/p/{username}/{slug}-{id}` URLs.
+- Added a sitemap assertion to the public-page integration test.
+
 ### 2026-11-29 — Avatar crop and image validation
 
 - Avatar and OAuth icon uploads now decode the image, center-crop to a square, scale to
