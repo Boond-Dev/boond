@@ -33,12 +33,14 @@ const (
 )
 
 type Server struct {
-	cfg     config.Config
-	store   *store.Store
-	blobs   *blob.Local
-	log     *slog.Logger
-	router  http.Handler
-	limiter *limiter
+	cfg         config.Config
+	store       *store.Store
+	blobs       *blob.Local
+	log         *slog.Logger
+	router      http.Handler
+	limiter     *limiter
+	archiveJobs chan archiveJob
+	archiveOnce sync.Once
 }
 
 type limiter struct {
@@ -56,7 +58,11 @@ func New(cfg config.Config, st *store.Store, log *slog.Logger) *Server {
 	if log == nil {
 		log = slog.Default()
 	}
-	s := &Server{cfg: cfg, store: st, log: log, limiter: &limiter{windows: map[string]*window{}, limit: cfg.RateLimitPerMin}}
+	s := &Server{
+		cfg: cfg, store: st, log: log,
+		limiter:     &limiter{windows: map[string]*window{}, limit: cfg.RateLimitPerMin},
+		archiveJobs: make(chan archiveJob, 4096),
+	}
 	if cfg.StoragePath != "" {
 		if b, err := blob.NewLocal(cfg.StoragePath); err == nil {
 			s.blobs = b
