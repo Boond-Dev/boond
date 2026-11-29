@@ -427,8 +427,12 @@ func (s *Store) UpdateCollection(ctx context.Context, userID, id int64, in domai
 	if cmd.RowsAffected() == 0 {
 		return nil, domain.NotFound("collection not found")
 	}
-	if owner && parent == nil {
-		_ = s.appendToFirstGroup(ctx, userID, id)
+	if owner {
+		if parent == nil {
+			_ = s.appendToFirstGroup(ctx, userID, id)
+		} else {
+			_, _ = s.DB.Exec(ctx, `DELETE FROM group_collections WHERE collection_id=$1`, id)
+		}
 	}
 	return s.GetCollection(ctx, userID, id)
 }

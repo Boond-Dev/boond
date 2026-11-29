@@ -34,6 +34,15 @@ specification effort. Update it before each commit. Newest entries go at the top
 
 ## Log
 
+### 2026-11-29 — Group/root consistency and scoped tags
+
+- Moving an owned collection into a child now removes its root group entry; moving
+  it back to root re-adds it.
+- Tag rename/delete now uses the collection's descendant scope, so a scoped rename
+  does not touch the same tag in a sibling collection.
+- Verified scoped tag rename/delete and member-created subcollections with integration
+  tests.
+
 ### 2026-11-29 — Nested collaboration and batch selection
 
 - Members with write access can create subcollections under a shared parent; the

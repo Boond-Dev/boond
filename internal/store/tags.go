@@ -88,11 +88,11 @@ func (s *Store) RenameTags(ctx context.Context, userID, collectionID int64, name
 	if len(names) == 0 {
 		return domain.Validation("tags", "tags are required")
 	}
-	insertScopeSQL, scopeArgs, err := s.tagScopeSQL(ctx, userID, collectionID, false, 3)
+	insertScopeSQL, scopeArgs, err := s.tagScopeSQL(ctx, userID, collectionID, true, 3)
 	if err != nil {
 		return err
 	}
-	deleteScopeSQL, _, err := s.tagScopeSQL(ctx, userID, collectionID, false, 2)
+	deleteScopeSQL, _, err := s.tagScopeSQL(ctx, userID, collectionID, true, 2)
 	if err != nil {
 		return err
 	}
@@ -149,7 +149,7 @@ func (s *Store) DeleteTags(ctx context.Context, userID, collectionID int64, name
 	if len(names) == 0 {
 		return domain.Validation("tags", "tags are required")
 	}
-	scopeSQL, scopeArgs, err := s.tagScopeSQL(ctx, userID, collectionID, false, 2)
+	scopeSQL, scopeArgs, err := s.tagScopeSQL(ctx, userID, collectionID, true, 2)
 	if err != nil {
 		return err
 	}
