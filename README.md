@@ -127,9 +127,9 @@ Database migrations are embedded in the binary and applied by `serve` unless
   merge.
 - Embedded PostgreSQL migration and embedded-Postgres integration tests.
 
-Still stubbed (explicit `501`): social sign-in configuration, web archive, and
-reminder push delivery. These are the next milestones in
-[`PROGRESS.md`](PROGRESS.md).
+Still stubbed (explicit `501`): social sign-in configuration and web archive capture.
+Reminder delivery is swept and logged server-side; FCM/SMTP transport remains
+pluggable. See [`PROGRESS.md`](PROGRESS.md).
 
 ## Reference repositories
 

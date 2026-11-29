@@ -122,10 +122,14 @@ func (s *Store) execRaindropUpdateTx(ctx context.Context, tx pgx.Tx, userID int6
 	if p.duplicate {
 		duplicateClause = ", duplicate_of=NULL"
 	}
+	reminderReset := ""
+	if p.input.Reminder != nil {
+		reminderReset = ", reminder_sent_at=NULL"
+	}
 	_, err := tx.Exec(ctx, `UPDATE raindrops SET collection_id=$2, owner_id=$3, title=$4,
 		excerpt=$5, note=$6, link=$7, canonical_url=$8, duplicate_key=$9, domain=$10,
 		type=$11, cover=$12, media=$13::jsonb, important=$14, removed=$15,
-		order_index=$16, reminder_at=$17, trashed_from_collection_id=$18, updated_at=now()`+duplicateClause+`
+		order_index=$16, reminder_at=$17, trashed_from_collection_id=$18`+reminderReset+`, updated_at=now()`+duplicateClause+`
 		WHERE id=$1 AND deleted_at IS NULL`,
 		current.ID, current.CollectionID, current.User.ID, current.Title, current.Excerpt,
 		current.Note, norm.Link, norm.Link, norm.DuplicateKey, norm.Domain, current.Type,

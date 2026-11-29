@@ -187,17 +187,22 @@ func (s *Server) safeAppRedirect(raw string) string {
 }
 
 func (s *Server) fcmDevice(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.requireUser(w, r); !ok {
+	u, ok := s.requireUser(w, r)
+	if !ok {
 		return
 	}
 	var body struct {
-		Token string `json:"token"`
+		Token    string `json:"token"`
+		Platform string `json:"platform"`
 	}
 	if err := decodeJSON(r, &body); err != nil || strings.TrimSpace(body.Token) == "" {
 		s.fail(w, r, domain.Validation("token", "token is required"))
 		return
 	}
-	// Device storage is a later milestone; acknowledge registration for client parity.
+	if err := s.store.RegisterPushDevice(r.Context(), u.ID, strings.TrimSpace(body.Token), body.Platform); err != nil {
+		s.fail(w, r, domain.Internal(err))
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"result": true})
 }
 

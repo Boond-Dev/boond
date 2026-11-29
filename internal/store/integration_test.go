@@ -172,6 +172,33 @@ func TestIntegrationCoreFlow(t *testing.T) {
 	}
 }
 
+func TestIntegrationReminderSweep(t *testing.T) {
+	st := testStore(t)
+	ctx := context.Background()
+	u, err := st.CreateUser(ctx, "reminder", "reminder@example.com", "Reminder", "", 100<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	past := domain.NewTime(time.Now().Add(-time.Minute))
+	item, err := st.CreateRaindrop(ctx, u.ID, domain.RaindropInput{
+		Link: strptr("https://example.com/remind"), Reminder: &domain.Reminder{Date: &past},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	due, err := st.RunReminderSweep(ctx, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(due) != 1 || due[0].ID != item.ID {
+		t.Fatalf("due=%+v", due)
+	}
+	again, err := st.RunReminderSweep(ctx, 100)
+	if err != nil || len(again) != 0 {
+		t.Fatalf("second sweep=%+v err=%v", again, err)
+	}
+}
+
 func TestIntegrationBatchUpdateAtomicAccess(t *testing.T) {
 	st := testStore(t)
 	ctx := context.Background()

@@ -78,6 +78,7 @@ func run() error {
 		if err := bootstrap(context.Background(), st, cfg, log); err != nil {
 			return err
 		}
+		go reminderLoop(context.Background(), st, log)
 		return serve(cfg, st, log)
 	default:
 		return fmt.Errorf("unknown command %q (want serve, migrate, or version)", cmd)
@@ -111,6 +112,32 @@ func bootstrap(ctx context.Context, st *store.Store, cfg config.Config, log *slo
 	}
 	log.Info("bootstrap user created", "user_id", user.ID, "username", user.Name)
 	return nil
+}
+
+func reminderLoop(ctx context.Context, st *store.Store, log *slog.Logger) {
+	sweep := func() {
+		due, err := st.RunReminderSweep(ctx, 100)
+		if err != nil {
+			log.Error("reminder sweep", "error", err)
+			return
+		}
+		for _, r := range due {
+			// FCM/SMTP delivery is pluggable. With neither configured, mark the
+			// reminder delivered and log it instead of retrying forever.
+			log.Info("reminder due", "raindrop_id", r.ID, "user_id", r.UserID, "title", r.Title, "link", r.Link)
+		}
+	}
+	sweep()
+	ticker := time.NewTicker(time.Minute)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			sweep()
+		}
+	}
 }
 
 func serve(cfg config.Config, st *store.Store, log *slog.Logger) error {

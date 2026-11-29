@@ -36,6 +36,14 @@ specification effort. Update it before each commit. Newest entries go at the top
 
 ## Log
 
+### 2026-11-29 — Reminder sweep and device registration
+
+- Added `reminder_sent_at` and `push_devices`.
+- `POST /user/connect/fcm_device` now persists the device token.
+- A startup worker sweeps due reminders once a minute, logs them, and marks them sent so
+  they do not retry forever when FCM/SMTP is not configured.
+- Added a store integration test for due/duplicate reminder behavior.
+
 ### 2026-11-29 — Public sitemap
 
 - `/sitemap.xml` now lists public collections and inherited public descendants for
