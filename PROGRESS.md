@@ -36,6 +36,14 @@ specification effort. Update it before each commit. Newest entries go at the top
 
 ## Log
 
+### 2026-11-29 — Atomic batch raindrop create
+
+- Extracted raindrop preparation and insert logic into shared helpers.
+- `POST /raindrops` now validates the whole batch before opening a transaction and
+  inserts all items in one transaction, preserving input order.
+- Added an atomicity test: a valid first item plus an invalid second item leaves zero
+  rows.
+
 ### 2026-11-29 — Collection ordering and moves
 
 - Moving a collection into a child removes its root-group entry; moving it back to

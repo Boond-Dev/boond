@@ -98,14 +98,14 @@ func (s *Server) createRaindrops(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, domain.Validation("items", "items must contain 1–1000 entries"))
 		return
 	}
-	created := make([]*domain.Raindrop, 0, len(body.Items))
+	inputs := make([]domain.RaindropInput, 0, len(body.Items))
 	for _, p := range body.Items {
-		item, err := s.store.CreateRaindrop(r.Context(), u.ID, p.input())
-		if err != nil {
-			s.fail(w, r, err)
-			return
-		}
-		created = append(created, item)
+		inputs = append(inputs, p.input())
+	}
+	created, err := s.store.CreateRaindrops(r.Context(), u.ID, inputs)
+	if err != nil {
+		s.fail(w, r, err)
+		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"result": true, "items": created})
 }

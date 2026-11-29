@@ -169,6 +169,31 @@ func TestIntegrationCoreFlow(t *testing.T) {
 	}
 }
 
+func TestIntegrationBatchCreateAtomicValidation(t *testing.T) {
+	st := testStore(t)
+	ctx := context.Background()
+	u, err := st.CreateUser(ctx, "atomic", "atomic@example.com", "Atomic", "", 100<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, _ := st.CreateCollection(ctx, u.ID, domain.CollectionInput{Title: strptr("Batch")})
+	bad := "ftp://example.com/file"
+	_, err = st.CreateRaindrops(ctx, u.ID, []domain.RaindropInput{
+		{Link: strptr("https://example.com/ok"), CollectionID: &c.ID},
+		{Link: &bad, CollectionID: &c.ID},
+	})
+	if err == nil {
+		t.Fatal("expected validation failure")
+	}
+	_, count, err := st.ListRaindrops(ctx, u.ID, c.ID, "", "-created", 0, 50, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if count != 0 {
+		t.Fatalf("partial batch inserted %d rows", count)
+	}
+}
+
 func TestIntegrationSharingAndPublic(t *testing.T) {
 	st := testStore(t)
 	ctx := context.Background()
