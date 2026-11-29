@@ -9,13 +9,15 @@ specification effort. Update it before each commit. Newest entries go at the top
 - Core server and collaboration slice are implemented and passing embedded-Postgres
   integration tests: config, schema, cookie auth, users, collections, raindrops,
   tags, filters, basic search, sharing roles/invites, public pages, and RSS.
-- Next: archive, reminders/push, and remaining auth flows.
+- Focus is core parity: collection nesting/order, shared tags, member permissions,
+  batch operations, and normal session auth. OAuth/TFA/import/export/backups are
+  implemented but secondary.
 
 ## Next
 
-- Implement web archive and reminder delivery/push.
-- Implement Google/Apple sign-in when credentials exist.
-- Add client compatibility patching and conformance harness.
+- Make batch create/update/delete transactional and close remaining core edge cases.
+- Add a client-compatibility patch and a conformance run against the official web app.
+- Web archive, reminder push, and social sign-in are deferred fringe work.
 - Resolve the remaining protocol unknowns with a disposable live-account probe.
 - Build the client compatibility patch only after the server passes contract tests.
 

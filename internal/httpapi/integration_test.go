@@ -153,6 +153,24 @@ func TestIntegrationHTTPBatchCreate(t *testing.T) {
 	if len(tags["items"].([]any)) != 2 {
 		t.Fatalf("tags=%+v", tags)
 	}
+	updated := c.do("PUT", fmt.Sprintf("/v1/raindrops/%d", cid), map[string]any{
+		"ids": []int64{firstID}, "important": true, "tags": []string{"b"},
+	}, http.StatusOK)
+	if updated["modified"].(float64) != 1 {
+		t.Fatalf("batch update=%+v", updated)
+	}
+	one := c.do("GET", fmt.Sprintf("/v1/raindrop/%d", firstID), nil, http.StatusOK)
+	if !one["item"].(map[string]any)["important"].(bool) {
+		t.Fatalf("important not applied: %+v", one)
+	}
+	deleted := c.do("DELETE", fmt.Sprintf("/v1/raindrops/%d", cid), map[string]any{"ids": []int64{firstID}}, http.StatusOK)
+	if deleted["modified"].(float64) != 1 {
+		t.Fatalf("batch delete=%+v", deleted)
+	}
+	trash := c.do("GET", "/v1/raindrops/-99", nil, http.StatusOK)
+	if trash["count"].(float64) != 1 {
+		t.Fatalf("trash=%+v", trash)
+	}
 }
 
 func TestIntegrationHTTPSharingPublic(t *testing.T) {
@@ -751,6 +769,17 @@ func TestIntegrationHTTPFlow(t *testing.T) {
 	}
 	if res.StatusCode != http.StatusOK || !strings.Contains(decoded, "https://example.com/one") {
 		t.Fatalf("links status=%d body=%s decoded=%s", res.StatusCode, raw, decoded)
+	}
+	etag := res.Header.Get("ETag")
+	req, _ = http.NewRequest(http.MethodGet, ts.URL+"/v1/raindrops/links", nil)
+	req.Header.Set("If-None-Match", etag)
+	res, err = c.http.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusNotModified {
+		t.Fatalf("links etag status=%d", res.StatusCode)
 	}
 
 	c.do("PUT", fmt.Sprintf("/v1/collection/%d", cid), map[string]any{"title": "Work 2"}, http.StatusOK)
