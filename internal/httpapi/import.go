@@ -1,0 +1,502 @@
+package httpapi
+
+import (
+	"archive/zip"
+	"bytes"
+	"encoding/csv"
+	"encoding/json"
+	"encoding/xml"
+	"fmt"
+	"io"
+	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/driftywinds/boond/internal/domain"
+	"github.com/driftywinds/boond/internal/platform"
+	xhtml "golang.org/x/net/html"
+)
+
+type importBookmark struct {
+	Link       string   `json:"link"`
+	Title      string   `json:"title,omitempty"`
+	Excerpt    string   `json:"excerpt,omitempty"`
+	Tags       []string `json:"tags,omitempty"`
+	Created    string   `json:"created,omitempty"`
+	LastUpdate string   `json:"lastUpdate,omitempty"`
+	Highlights []any    `json:"highlights,omitempty"`
+}
+
+type importNode struct {
+	Title     string           `json:"title"`
+	Folders   []*importNode    `json:"folders"`
+	Bookmarks []importBookmark `json:"bookmarks"`
+}
+
+type importCounts struct {
+	Bookmarks  int `json:"bookmarks"`
+	Folders    int `json:"folders"`
+	Tags       int `json:"tags"`
+	Duplicates int `json:"duplicates"`
+	Highlights int `json:"highlights"`
+}
+
+func (s *Server) importFile(w http.ResponseWriter, r *http.Request) {
+	u, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
+	_ = u
+	r.Body = http.MaxBytesReader(w, r.Body, s.cfg.MaxUploadBytes+(2<<20))
+	if err := r.ParseMultipartForm(32 << 20); err != nil {
+		s.fail(w, r, domain.NewError(http.StatusRequestEntityTooLarge, "file_size_limit", "File size limit"))
+		return
+	}
+	defer r.MultipartForm.RemoveAll()
+	f, header, err := r.FormFile("import")
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"result": false, "error": -1, "errorMessage": "no file"})
+		return
+	}
+	defer f.Close()
+	if header.Size > s.cfg.MaxUploadBytes {
+		s.fail(w, r, domain.NewError(http.StatusRequestEntityTooLarge, "file_size_limit", "File size limit"))
+		return
+	}
+	data, err := io.ReadAll(io.LimitReader(f, s.cfg.MaxUploadBytes+1))
+	if err != nil {
+		s.fail(w, r, domain.Validation("import", "could not read file"))
+		return
+	}
+	if int64(len(data)) > s.cfg.MaxUploadBytes {
+		s.fail(w, r, domain.NewError(http.StatusRequestEntityTooLarge, "file_size_limit", "File size limit"))
+		return
+	}
+	root, err := parseImportFile(header.Filename, data)
+	if err != nil {
+		s.fail(w, r, domain.NewError(http.StatusUnprocessableEntity, "file_invalid", "File is invalid"))
+		return
+	}
+	counts := importCounts{}
+	collectImportCounts(root, &counts)
+	if counts.Bookmarks > 100000 || counts.Folders > 100000 {
+		s.fail(w, r, domain.NewError(http.StatusUnprocessableEntity, "file_invalid", "File is too large"))
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"result": true, "items": []*importNode{root}, "count": counts})
+}
+
+func parseImportFile(filename string, data []byte) (*importNode, error) {
+	name := strings.ToLower(filename)
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) == 0 {
+		return nil, fmt.Errorf("empty")
+	}
+	// ZIP magic; inspect the first supported member.
+	if len(trimmed) > 4 && string(trimmed[:2]) == "PK" {
+		return parseImportZip(data)
+	}
+	head := strings.ToLower(string(trimmed[:min(len(trimmed), 1024)]))
+	switch {
+	case strings.Contains(head, "netscape-bookmark-file") || strings.Contains(head, "<dl") || strings.HasSuffix(name, ".html") || strings.HasSuffix(name, ".htm"):
+		return parseNetscape(data)
+	case strings.HasSuffix(name, ".json") || strings.HasPrefix(string(trimmed), "[") || strings.HasPrefix(string(trimmed), "{"):
+		return parseImportJSON(data)
+	case strings.HasSuffix(name, ".csv") || (strings.Contains(head, "url") && strings.Contains(head, ",")):
+		return parseImportCSV(data)
+	case strings.Contains(head, "<en-export"):
+		return parseENEX(data)
+	default:
+		return parseImportTXT(data)
+	}
+}
+
+func parseImportZip(data []byte) (*importNode, error) {
+	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range zr.File {
+		name := strings.ToLower(f.Name)
+		if !strings.HasSuffix(name, ".html") && !strings.HasSuffix(name, ".htm") &&
+			!strings.HasSuffix(name, ".csv") && !strings.HasSuffix(name, ".json") &&
+			!strings.HasSuffix(name, ".txt") {
+			continue
+		}
+		rc, err := f.Open()
+		if err != nil {
+			return nil, err
+		}
+		body, err := io.ReadAll(io.LimitReader(rc, 300<<20))
+		rc.Close()
+		if err != nil {
+			return nil, err
+		}
+		return parseImportFile(f.Name, body)
+	}
+	return nil, fmt.Errorf("no supported member")
+}
+
+func parseNetscape(data []byte) (*importNode, error) {
+	root := &importNode{Title: "Imported", Folders: []*importNode{}, Bookmarks: []importBookmark{}}
+	cur := root
+	stack := []*importNode{}
+	var pending *importNode
+	var lastBookmark *importBookmark
+	z := xhtml.NewTokenizer(bytes.NewReader(data))
+	nodes := 0
+	for {
+		tt := z.Next()
+		if tt == xhtml.ErrorToken {
+			if z.Err() == io.EOF {
+				break
+			}
+			return nil, z.Err()
+		}
+		nodes++
+		if nodes > 200000 {
+			return nil, fmt.Errorf("too many nodes")
+		}
+		tok := z.Token()
+		switch tt {
+		case xhtml.StartTagToken:
+			switch tok.Data {
+			case "h3":
+				text := nextText(z)
+				pending = &importNode{Title: strings.TrimSpace(text), Folders: []*importNode{}, Bookmarks: []importBookmark{}}
+				cur.Folders = append(cur.Folders, pending)
+			case "dl":
+				if pending != nil {
+					stack = append(stack, cur)
+					cur = pending
+					pending = nil
+				}
+			case "a":
+				link := attr(tok, "href")
+				if link == "" {
+					continue
+				}
+				b := importBookmark{Link: link, Title: strings.TrimSpace(nextText(z))}
+				if v := attr(tok, "tags"); v != "" {
+					b.Tags = splitTags(v)
+				}
+				if v := attr(tok, "last_modified"); v != "" {
+					b.LastUpdate = unixToRFC(v)
+				}
+				cur.Bookmarks = append(cur.Bookmarks, b)
+				lastBookmark = &cur.Bookmarks[len(cur.Bookmarks)-1]
+			case "dd":
+				if lastBookmark != nil {
+					lastBookmark.Excerpt = strings.TrimSpace(nextText(z))
+				}
+			}
+		case xhtml.EndTagToken:
+			switch tok.Data {
+			case "dl":
+				if len(stack) > 0 {
+					cur = stack[len(stack)-1]
+					stack = stack[:len(stack)-1]
+				}
+			}
+		}
+	}
+	return root, nil
+}
+
+func nextText(z *xhtml.Tokenizer) string {
+	var b strings.Builder
+	for {
+		tt := z.Next()
+		if tt == xhtml.ErrorToken {
+			return xhtml.UnescapeString(b.String())
+		}
+		if tt == xhtml.EndTagToken || tt == xhtml.StartTagToken {
+			return xhtml.UnescapeString(b.String())
+		}
+		if tt == xhtml.TextToken {
+			b.Write(z.Text())
+		}
+	}
+}
+
+func attr(tok xhtml.Token, key string) string {
+	for _, a := range tok.Attr {
+		if strings.EqualFold(a.Key, key) {
+			return a.Val
+		}
+	}
+	return ""
+}
+
+func splitTags(raw string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, t := range strings.Split(raw, ",") {
+		t = strings.TrimSpace(t)
+		if t != "" && !seen[strings.ToLower(t)] {
+			seen[strings.ToLower(t)] = true
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+func parseImportCSV(data []byte) (*importNode, error) {
+	raw := bytes.TrimPrefix(data, []byte{0xEF, 0xBB, 0xBF})
+	r := csv.NewReader(bytes.NewReader(raw))
+	r.FieldsPerRecord = -1
+	header, err := r.Read()
+	if err != nil {
+		return nil, err
+	}
+	idx := map[string]int{}
+	for i, h := range header {
+		idx[strings.ToLower(strings.TrimSpace(h))] = i
+	}
+	if _, ok := idx["url"]; !ok {
+		return nil, fmt.Errorf("missing url column")
+	}
+	root := &importNode{Title: "Imported", Folders: []*importNode{}, Bookmarks: []importBookmark{}}
+	seen := map[string]bool{}
+	for {
+		row, err := r.Read()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			continue
+		}
+		get := func(name string) string {
+			i, ok := idx[name]
+			if !ok || i >= len(row) {
+				return ""
+			}
+			return strings.TrimSpace(row[i])
+		}
+		link := get("url")
+		if !validImportLink(link) {
+			continue
+		}
+		norm, _ := platform.NormalizeURL(link)
+		if seen[norm.DuplicateKey] {
+			continue
+		}
+		seen[norm.DuplicateKey] = true
+		folder := root
+		if path := strings.Trim(get("folder"), "/"); path != "" {
+			for _, part := range strings.Split(path, "/") {
+				part = strings.TrimSpace(part)
+				if part == "" {
+					continue
+				}
+				var next *importNode
+				for _, f := range folder.Folders {
+					if f.Title == part {
+						next = f
+						break
+					}
+				}
+				if next == nil {
+					next = &importNode{Title: part, Folders: []*importNode{}, Bookmarks: []importBookmark{}}
+					folder.Folders = append(folder.Folders, next)
+				}
+				folder = next
+			}
+		}
+		b := importBookmark{Link: link, Title: get("title"), Excerpt: get("note")}
+		if b.Excerpt == "" {
+			b.Excerpt = get("excerpt")
+		}
+		b.Tags = splitTags(get("tags"))
+		b.Created = normalizeImportTime(get("created"))
+		folder.Bookmarks = append(folder.Bookmarks, b)
+	}
+	return root, nil
+}
+
+func parseImportJSON(data []byte) (*importNode, error) {
+	var raw any
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return nil, err
+	}
+	root := &importNode{Title: "Imported", Folders: []*importNode{}, Bookmarks: []importBookmark{}}
+	switch v := raw.(type) {
+	case []any:
+		parseJSONArray(v, root)
+	case map[string]any:
+		if items, ok := v["items"].([]any); ok {
+			parseJSONArray(items, root)
+		} else {
+			parseJSONNode(v, root)
+		}
+	default:
+		return nil, fmt.Errorf("unsupported json")
+	}
+	return root, nil
+}
+
+func parseJSONArray(items []any, parent *importNode) {
+	for _, raw := range items {
+		if m, ok := raw.(map[string]any); ok {
+			parseJSONNode(m, parent)
+		}
+	}
+}
+
+func parseJSONNode(m map[string]any, parent *importNode) {
+	if _, hasFolders := m["folders"]; hasFolders {
+		n := &importNode{Title: stringField(m, "title"), Folders: []*importNode{}, Bookmarks: []importBookmark{}}
+		if n.Title == "" {
+			n.Title = "Imported"
+		}
+		parent.Folders = append(parent.Folders, n)
+		if arr, ok := m["folders"].([]any); ok {
+			parseJSONArray(arr, n)
+		}
+		if arr, ok := m["bookmarks"].([]any); ok {
+			parseJSONBookmarks(arr, n)
+		}
+		return
+	}
+	if _, hasBookmarks := m["bookmarks"]; hasBookmarks {
+		n := &importNode{Title: stringField(m, "title"), Folders: []*importNode{}, Bookmarks: []importBookmark{}}
+		if n.Title == "" {
+			n.Title = "Imported"
+		}
+		parent.Folders = append(parent.Folders, n)
+		if arr, ok := m["bookmarks"].([]any); ok {
+			parseJSONBookmarks(arr, n)
+		}
+		return
+	}
+	parseJSONBookmarks([]any{m}, parent)
+}
+
+func parseJSONBookmarks(arr []any, parent *importNode) {
+	for _, raw := range arr {
+		m, ok := raw.(map[string]any)
+		if !ok {
+			continue
+		}
+		link := stringField(m, "link")
+		if link == "" {
+			link = stringField(m, "url")
+		}
+		if !validImportLink(link) {
+			continue
+		}
+		b := importBookmark{Link: link, Title: stringField(m, "title"), Excerpt: stringField(m, "excerpt")}
+		if b.Excerpt == "" {
+			b.Excerpt = stringField(m, "note")
+		}
+		if tags, ok := m["tags"].([]any); ok {
+			for _, t := range tags {
+				if s, ok := t.(string); ok {
+					b.Tags = append(b.Tags, s)
+				}
+			}
+		}
+		b.Created = normalizeImportTime(stringField(m, "created"))
+		parent.Bookmarks = append(parent.Bookmarks, b)
+	}
+}
+
+func parseImportTXT(data []byte) (*importNode, error) {
+	root := &importNode{Title: "Imported", Folders: []*importNode{}, Bookmarks: []importBookmark{}}
+	for _, line := range strings.Split(string(data), "\n") {
+		line = strings.TrimSpace(line)
+		if !validImportLink(line) {
+			continue
+		}
+		root.Bookmarks = append(root.Bookmarks, importBookmark{Link: line, Title: line})
+	}
+	if len(root.Bookmarks) == 0 {
+		return nil, fmt.Errorf("no links")
+	}
+	return root, nil
+}
+
+func parseENEX(data []byte) (*importNode, error) {
+	type enex struct {
+		Notes []struct {
+			Title   string `xml:"title"`
+			Content string `xml:"content"`
+		} `xml:"note"`
+	}
+	var e enex
+	if err := xml.Unmarshal(data, &e); err != nil {
+		return nil, err
+	}
+	root := &importNode{Title: "Imported", Folders: []*importNode{}, Bookmarks: []importBookmark{}}
+	re := regexp.MustCompile(`(?i)href="([^"]+)"`)
+	for _, n := range e.Notes {
+		for _, m := range re.FindAllStringSubmatch(n.Content, -1) {
+			if validImportLink(m[1]) {
+				root.Bookmarks = append(root.Bookmarks, importBookmark{Link: m[1], Title: n.Title})
+			}
+		}
+	}
+	if len(root.Bookmarks) == 0 {
+		return nil, fmt.Errorf("no links")
+	}
+	return root, nil
+}
+
+func collectImportCounts(n *importNode, c *importCounts) {
+	if n == nil {
+		return
+	}
+	c.Folders++
+	c.Bookmarks += len(n.Bookmarks)
+	tags := map[string]bool{}
+	for _, b := range n.Bookmarks {
+		for _, t := range b.Tags {
+			tags[strings.ToLower(t)] = true
+		}
+		c.Highlights += len(b.Highlights)
+	}
+	c.Tags += len(tags)
+	for _, f := range n.Folders {
+		collectImportCounts(f, c)
+	}
+}
+
+func validImportLink(link string) bool {
+	link = strings.TrimSpace(link)
+	if link == "" {
+		return false
+	}
+	_, err := platform.NormalizeURL(link)
+	return err == nil
+}
+
+func normalizeImportTime(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return ""
+	}
+	if t, err := domain.ParseTime(raw); err == nil {
+		return t.UTC().Format("2006-01-02T15:04:05.000Z")
+	}
+	return ""
+}
+
+func stringField(m map[string]any, key string) string {
+	if v, ok := m[key].(string); ok {
+		return v
+	}
+	return ""
+}
+
+func unixToRFC(raw string) string {
+	n, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil {
+		return ""
+	}
+	if len(raw) >= 13 {
+		return time.UnixMilli(n).UTC().Format("2006-01-02T15:04:05.000Z")
+	}
+	return time.Unix(n, 0).UTC().Format("2006-01-02T15:04:05.000Z")
+}

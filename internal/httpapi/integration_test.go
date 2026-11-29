@@ -3,6 +3,7 @@
 package httpapi
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"crypto/sha256"
@@ -60,6 +61,7 @@ func integrationServer(t *testing.T) (*httptest.Server, *store.Store) {
 		CookieName: "boond_session", AllowedOrigins: []string{"http://localhost:8080"},
 		SessionTTL: 24 * time.Hour, MaxBodyBytes: 32 << 20, RateLimitPerMin: 10000,
 		StoragePath: t.TempDir(), MaxUploadBytes: 10 << 20, UserQuotaBytes: 100 << 20,
+		ExportMaxBytes: 10 << 20,
 	}
 	ts := httptest.NewServer(New(cfg, st, slog.New(slog.NewTextHandler(io.Discard, nil))).Handler())
 	t.Cleanup(ts.Close)
@@ -104,6 +106,7 @@ func (c *client) do(method, path string, body any, want int) map[string]any {
 	}
 	req, _ := http.NewRequest(method, c.base+path, rdr)
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Origin", "http://localhost:8080")
 	res, err := c.http.Do(req)
 	if err != nil {
@@ -181,6 +184,105 @@ func TestIntegrationHTTPSharingPublic(t *testing.T) {
 		"link": "https://example.com/nope", "collectionId": cid,
 	}); code != http.StatusForbidden {
 		t.Fatalf("viewer write status=%d", code)
+	}
+}
+
+func TestIntegrationHTTPImport(t *testing.T) {
+	ts, st := integrationServer(t)
+	hash, _ := auth.HashPassword("password123")
+	if _, err := st.CreateUser(context.Background(), "importer", "import@example.com", "Importer", hash, 100<<20); err != nil {
+		t.Fatal(err)
+	}
+	c := newClient(t, ts.URL)
+	c.do("POST", "/v1/auth/email/login", map[string]any{"email": "importer", "password": "password123"}, http.StatusOK)
+
+	netscape := `<!DOCTYPE NETSCAPE-Bookmark-file-1>
+<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">
+<TITLE>Bookmarks</TITLE><H1>Bookmarks</H1><DL><p>
+<DT><H3>Work</H3>
+<DL><p>
+<DT><A HREF="https://example.com/a" ADD_DATE="1700000000" TAGS="go,api">A</A>
+<DD>A note
+<DT><H3>Nested</H3>
+<DL><p><DT><A HREF="https://example.com/b">B</A></DL><p>
+</DL><p>
+</DL><p>`
+	res := c.upload("/v1/import/file", "import", "bookmarks.html", []byte(netscape), nil)
+	count := res["count"].(map[string]any)
+	if count["bookmarks"].(float64) != 2 || count["folders"].(float64) != 3 {
+		t.Fatalf("netscape counts=%+v", count)
+	}
+
+	csvData := "\xEF\xBB\xBFurl,title,folder,tags\nhttps://example.com/c,C,Work/Deep,\"x,y\"\n"
+	res = c.upload("/v1/import/file", "import", "bookmarks.csv", []byte(csvData), nil)
+	count = res["count"].(map[string]any)
+	if count["bookmarks"].(float64) != 1 {
+		t.Fatalf("csv counts=%+v", count)
+	}
+
+	jsonData := `[{"title":"Root","folders":[{"title":"Sub","folders":[],"bookmarks":[{"link":"https://example.com/d","title":"D"}]}],"bookmarks":[]}]`
+	res = c.upload("/v1/import/file", "import", "bookmarks.json", []byte(jsonData), nil)
+	count = res["count"].(map[string]any)
+	if count["bookmarks"].(float64) != 1 || count["folders"].(float64) != 3 {
+		t.Fatalf("json counts=%+v", count)
+	}
+}
+
+func TestIntegrationHTTPExportBackup(t *testing.T) {
+	ts, st := integrationServer(t)
+	hash, _ := auth.HashPassword("password123")
+	if _, err := st.CreateUser(context.Background(), "exporter", "export@example.com", "Exporter", hash, 100<<20); err != nil {
+		t.Fatal(err)
+	}
+	c := newClient(t, ts.URL)
+	c.do("POST", "/v1/auth/email/login", map[string]any{"email": "exporter", "password": "password123"}, http.StatusOK)
+	created := c.do("POST", "/v1/collection", map[string]any{"title": "Export"}, http.StatusOK)
+	cid := int64(created["item"].(map[string]any)["_id"].(float64))
+	c.do("POST", "/v1/raindrop", map[string]any{
+		"link": "https://example.com/export", "title": "Export me", "collectionId": cid,
+		"tags": []string{"export"},
+	}, http.StatusOK)
+
+	for _, format := range []string{"html", "csv", "txt", "zip"} {
+		req, _ := http.NewRequest(http.MethodGet, fmt.Sprintf("%s/v1/raindrops/%d/export.%s", ts.URL, cid, format), nil)
+		res, err := c.http.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(res.Body)
+		res.Body.Close()
+		if res.StatusCode != http.StatusOK {
+			t.Fatalf("%s status=%d body=%s", format, res.StatusCode, body)
+		}
+		if format != "zip" && !strings.Contains(string(body), "example.com/export") {
+			t.Fatalf("%s missing link: %s", format, body)
+		}
+		if format == "zip" {
+			zr, err := zip.NewReader(bytes.NewReader(body), int64(len(body)))
+			if err != nil || len(zr.File) < 3 {
+				t.Fatalf("zip invalid: %v files=%d", err, len(zr.File))
+			}
+		}
+	}
+
+	backup := c.do("GET", "/v1/backup", nil, http.StatusOK)
+	jobID, _ := backup["jobId"].(string)
+	if jobID == "" {
+		t.Fatalf("backup=%+v", backup)
+	}
+	list := c.do("GET", "/v1/backups", nil, http.StatusOK)
+	if len(list["items"].([]any)) != 1 {
+		t.Fatalf("backups=%+v", list)
+	}
+	req, _ := http.NewRequest(http.MethodGet, ts.URL+"/v1/backup/"+jobID+".html", nil)
+	res, err := c.http.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if res.StatusCode != http.StatusOK || !strings.Contains(string(body), "Export me") {
+		t.Fatalf("backup download status=%d body=%s", res.StatusCode, body)
 	}
 }
 

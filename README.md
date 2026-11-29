@@ -106,11 +106,13 @@ Database migrations are embedded in the binary and applied by `serve` unless
   checks, quotas, and authenticated file downloads.
 - OAuth: client CRUD/secret rotation, test tokens, authorization codes with PKCE,
   refresh/password grants, connection listing, and bearer access tokens.
+- Import/export: Netscape/CSV/JSON/TXT/ENEX/ZIP import previews, HTML/CSV/TXT/ZIP
+  exports, and background-style HTML/CSV backups with downloads.
 - Embedded PostgreSQL migration and embedded-Postgres integration tests.
 
 Still stubbed (explicit `501`): TFA, social/JWT desktop handoff, web archive,
-imports/exports, reminders, backups, backups download, and global highlights. These
-are the next milestones in [`PROGRESS.md`](PROGRESS.md).
+reminders, and global highlights. These are the next milestones in
+[`PROGRESS.md`](PROGRESS.md).
 
 ## Reference repositories
 

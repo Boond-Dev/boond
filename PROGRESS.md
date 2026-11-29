@@ -9,12 +9,13 @@ specification effort. Update it before each commit. Newest entries go at the top
 - Core server and collaboration slice are implemented and passing embedded-Postgres
   integration tests: config, schema, cookie auth, users, collections, raindrops,
   tags, filters, basic search, sharing roles/invites, public pages, and RSS.
-- Next: imports/exports and backups.
+- Next: highlights, recent searches, collection merge, archive, and reminders.
 
 ## Next
 
-- Implement import/export and backups.
 - Implement global highlights, recent searches, collection merge, and archive.
+- Implement reminders and push delivery.
+- Implement TFA and JWT desktop handoff.
 - Resolve the remaining protocol unknowns with a disposable live-account probe.
 - Build the client compatibility patch only after the server passes contract tests.
 
@@ -32,6 +33,18 @@ specification effort. Update it before each commit. Newest entries go at the top
   Pro-feature policy, client compatibility, and open questions.
 
 ## Log
+
+### 2026-11-29 — Import, export, and backups
+
+- Added multipart import parsing for Netscape HTML, CSV, JSON, TXT, ENEX, and ZIP,
+  returning the folder tree and counts without creating rows (matching the client's
+  preview-then-create flow).
+- Added `html`, `csv`, `txt`, and `zip` exports with UTC timestamps, tags, folders,
+  notes, highlights, BOM-prefixed CSV, and size caps.
+- Added backup records/artifacts, 10-minute coalescing, legacy plain-text response,
+  JSON job id, listing, and owner-only HTML/CSV downloads.
+- Added integration tests for all three import formats and all export formats plus a
+  generated backup download.
 
 ### 2026-11-29 — OAuth applications and bearer tokens
 

@@ -278,10 +278,6 @@ func (s *Server) preview(w http.ResponseWriter, r *http.Request) {
 		html.EscapeString(item.Title), html.EscapeString(item.Title), html.EscapeString(item.Excerpt), html.EscapeString(item.Link))
 }
 
-func (s *Server) exportRaindrops(w http.ResponseWriter, r *http.Request) {
-	s.notImplemented("exports are not implemented yet").ServeHTTP(w, r)
-}
-
 func (s *Server) urlExists(w http.ResponseWriter, r *http.Request) {
 	u, ok := s.requireUser(w, r)
 	if !ok {

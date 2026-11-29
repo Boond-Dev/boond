@@ -239,8 +239,8 @@ func (s *Server) importRoutes(r chi.Router) {
 	r.Get("/url/exists", s.urlExists)
 	r.Post("/url/exists", s.urlExists)
 	r.Get("/url/iframeable", s.notImplemented("iframe checks are not implemented yet"))
-	r.Put("/file", s.notImplemented("file import is not implemented yet"))
-	r.Post("/file", s.notImplemented("file import is not implemented yet"))
+	r.Put("/file", s.importFile)
+	r.Post("/file", s.importFile)
 }
 
 func (s *Server) oauthRoutes(r chi.Router) {

@@ -1,0 +1,84 @@
+package store
+
+import (
+	"context"
+	"strings"
+
+	"github.com/driftywinds/boond/internal/domain"
+)
+
+func (s *Store) ExportRaindrops(ctx context.Context, userID, collectionID int64, search, sort string, ids []int64) ([]*domain.Raindrop, error) {
+	wanted := map[int64]bool{}
+	for _, id := range ids {
+		wanted[id] = true
+	}
+	var out []*domain.Raindrop
+	for page := 0; ; page++ {
+		items, total, err := s.ListRaindrops(ctx, userID, collectionID, search, sort, page, 50, true)
+		if err != nil {
+			return nil, err
+		}
+		for _, item := range items {
+			if len(wanted) == 0 || wanted[item.ID] {
+				out = append(out, item)
+			}
+		}
+		if len(items) == 0 || (page+1)*50 >= total {
+			break
+		}
+	}
+	return out, nil
+}
+
+// CollectionPaths returns "Parent/Child" paths for collections owned by the
+// user. Unknown collections fall back to their numeric id.
+func (s *Store) CollectionPaths(ctx context.Context, userID int64) (map[int64]string, error) {
+	rows, err := s.DB.Query(ctx, `SELECT id, coalesce(parent_id,0), title FROM collections WHERE owner_id=$1`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	type node struct {
+		parent int64
+		title  string
+	}
+	nodes := map[int64]node{}
+	for rows.Next() {
+		var id int64
+		var n node
+		if err := rows.Scan(&id, &n.parent, &n.title); err != nil {
+			return nil, err
+		}
+		nodes[id] = n
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	paths := map[int64]string{}
+	var build func(int64, int) string
+	build = func(id int64, depth int) string {
+		if depth > 64 {
+			return ""
+		}
+		n, ok := nodes[id]
+		if !ok {
+			return ""
+		}
+		prefix := ""
+		if n.parent != 0 {
+			prefix = build(n.parent, depth+1)
+		}
+		if prefix == "" {
+			return n.title
+		}
+		return prefix + "/" + n.title
+	}
+	for id := range nodes {
+		paths[id] = build(id, 0)
+	}
+	return paths, nil
+}
+
+func JoinTags(tags []string) string {
+	return strings.Join(tags, ",")
+}

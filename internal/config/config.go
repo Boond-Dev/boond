@@ -35,6 +35,7 @@ type Config struct {
 	UserQuotaBytes   int64
 	RateLimitPerMin  int
 	LinkCacheMaxSize int64
+	ExportMaxBytes   int64
 	StoragePath      string
 }
 
@@ -77,6 +78,7 @@ func Load() (Config, error) {
 		UserQuotaBytes:   envInt64("BOOND_USER_QUOTA_BYTES", 100<<30),
 		RateLimitPerMin:  int(envInt64("BOOND_RATE_LIMIT_PER_MIN", 600)),
 		LinkCacheMaxSize: envInt64("BOOND_LINKS_MAX_BYTES", 64<<20),
+		ExportMaxBytes:   envInt64("BOOND_EXPORT_MAX_BYTES", 256<<20),
 		StoragePath:      env("BOOND_STORAGE_PATH", "./data/media"),
 	}
 	cfg.SecureCookies = envBool("BOOND_SECURE_COOKIES", public.Scheme == "https")

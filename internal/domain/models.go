@@ -261,6 +261,15 @@ type Stats struct {
 	Meta   StatsMeta   `json:"meta"`
 }
 
+type Backup struct {
+	ID      string   `json:"_id"`
+	Created Time     `json:"created"`
+	Status  string   `json:"status"`
+	Formats []string `json:"format"`
+	Size    int64    `json:"size"`
+	Error   string   `json:"error,omitempty"`
+}
+
 type OAuthClient struct {
 	ID          string   `json:"_id"`
 	Name        string   `json:"name"`
