@@ -262,6 +262,24 @@ func TestIntegrationSharingAndPublic(t *testing.T) {
 	if len(data.Items) != 1 {
 		t.Fatalf("public items=%d", len(data.Items))
 	}
+	child, err := st.CreateCollection(ctx, owner.ID, domain.CollectionInput{
+		Title: strptr("Public child"), ParentID: &public.ID, ParentSet: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CreateRaindrop(ctx, owner.ID, domain.RaindropInput{
+		Link: strptr("https://example.com/child"), CollectionID: &child.ID,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	childData, err := st.FindPublicCollection(ctx, "owner", child.Slug)
+	if err != nil {
+		t.Fatalf("public child lookup: %v", err)
+	}
+	if err := st.PublicItems(ctx, childData, 0, 30, "-created", ""); err != nil || len(childData.Items) != 1 {
+		t.Fatalf("public child items=%+v err=%v", childData.Items, err)
+	}
 	if err := st.Unshare(ctx, member.ID, c.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -458,6 +476,16 @@ func TestIntegrationDeleteCollectionTrashesItems(t *testing.T) {
 	}
 	if len(tags) != 0 {
 		t.Fatalf("trashed item still counted in tags: %+v", tags)
+	}
+	restored, err := st.UpdateRaindrop(ctx, u.ID, item.ID, domain.RaindropInput{Removed: boolptr(false)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if restored.CollectionID != -1 || restored.Removed {
+		t.Fatalf("orphaned restore=%+v", restored)
+	}
+	if err := st.DeleteRaindrop(ctx, u.ID, item.ID); err != nil {
+		t.Fatal(err)
 	}
 	if err := st.EmptyTrash(ctx, u.ID); err != nil {
 		t.Fatal(err)

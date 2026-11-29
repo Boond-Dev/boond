@@ -161,7 +161,7 @@ type Collection struct {
 	Created       Time       `json:"created"`
 	LastUpdate    Time       `json:"lastUpdate"`
 	Parent        *Ref       `json:"parent,omitempty"`
-	ParentID      *int64     `json:"parentId,omitempty"`
+	ParentID      *int64     `json:"parentId"`
 	User          Ref        `json:"user"`
 	Access        Access     `json:"access"`
 	Author        bool       `json:"author"`
@@ -308,7 +308,7 @@ type Filters struct {
 	Tags       []TagCount `json:"tags"`
 	Types      []TagCount `json:"types"`
 	Created    []TagCount `json:"created"`
-	Lang       []TagCount `json:"lang,omitempty"`
+	Lang       []TagCount `json:"lang"`
 	Important  Count      `json:"important"`
 	Notag      Count      `json:"notag"`
 	Broken     Count      `json:"broken"`

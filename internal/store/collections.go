@@ -12,6 +12,7 @@ import (
 	"github.com/driftywinds/boond/internal/domain"
 	"github.com/driftywinds/boond/internal/platform"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 const collectionColumns = `c.id, c.owner_id, c.parent_id, c.title, c.description, c.slug,
@@ -422,6 +423,10 @@ func (s *Store) UpdateCollection(ctx context.Context, userID, id int64, in domai
 		WHERE id=$1`,
 		id, c.Title, c.Description, c.Public, c.Expanded, c.View, c.Sort, c.Color, string(cover), parent, c.Slug)
 	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return nil, domain.Conflict("slug already exists")
+		}
 		return nil, err
 	}
 	if cmd.RowsAffected() == 0 {

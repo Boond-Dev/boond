@@ -87,25 +87,44 @@ func (s *Store) FindPublicCollection(ctx context.Context, username, slugOrID str
 	lookup := func(id int64) error {
 		return s.DB.QueryRow(ctx, `SELECT id, owner_id, parent_id, title, description, slug, public,
 			expanded, view, sort, color, cover, count, created_at, updated_at
-			FROM collections WHERE owner_id=$1 AND id=$2 AND public`, owner.ID, id).
+			FROM collections WHERE owner_id=$1 AND id=$2`, owner.ID, id).
+			Scan(&c.ID, &c.User.ID, &parent, &c.Title, &c.Description, &c.Slug, &c.Public,
+				&c.Expanded, &c.View, &c.Sort, &c.Color, &cover, &c.Count, &c.Created, &c.LastUpdate)
+	}
+	lookupSlug := func(slug string) error {
+		return s.DB.QueryRow(ctx, `SELECT id, owner_id, parent_id, title, description, slug, public,
+			expanded, view, sort, color, cover, count, created_at, updated_at
+			FROM collections WHERE owner_id=$1 AND slug=$2`, owner.ID, slug).
 			Scan(&c.ID, &c.User.ID, &parent, &c.Title, &c.Description, &c.Slug, &c.Public,
 				&c.Expanded, &c.View, &c.Sort, &c.Color, &cover, &c.Count, &c.Created, &c.LastUpdate)
 	}
 	id := trailingID(slugOrID)
 	if id > 0 {
 		err = lookup(id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			err = lookupSlug(slugOrID)
+		}
 	} else {
-		err = s.DB.QueryRow(ctx, `SELECT id, owner_id, parent_id, title, description, slug, public,
-			expanded, view, sort, color, cover, count, created_at, updated_at
-			FROM collections WHERE owner_id=$1 AND slug=$2 AND public`, owner.ID, slugOrID).
-			Scan(&c.ID, &c.User.ID, &parent, &c.Title, &c.Description, &c.Slug, &c.Public,
-				&c.Expanded, &c.View, &c.Sort, &c.Color, &cover, &c.Count, &c.Created, &c.LastUpdate)
+		err = lookupSlug(slugOrID)
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, domain.NotFound("public collection not found")
 	}
 	if err != nil {
 		return nil, err
+	}
+	if !c.Public {
+		var accessible bool
+		if err := s.DB.QueryRow(ctx, `WITH RECURSIVE ancestors AS (
+			SELECT id, parent_id, public FROM collections WHERE id=$1
+			UNION ALL SELECT c.id,c.parent_id,c.public FROM collections c
+			JOIN ancestors a ON c.id=a.parent_id
+		) SELECT EXISTS(SELECT 1 FROM ancestors WHERE public)`, c.ID).Scan(&accessible); err != nil {
+			return nil, err
+		}
+		if !accessible {
+			return nil, domain.NotFound("public collection not found")
+		}
 	}
 	if len(cover) > 0 {
 		_ = json.Unmarshal(cover, &c.Cover)

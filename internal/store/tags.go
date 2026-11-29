@@ -217,7 +217,7 @@ func (s *Store) recountTagsTx(ctx context.Context, tx pgx.Tx, ownerID int64) err
 }
 
 func (s *Store) Filters(ctx context.Context, userID, collectionID int64, search string, nested bool) (domain.Filters, error) {
-	f := domain.Filters{Result: true, Tags: []domain.TagCount{}, Types: []domain.TagCount{}, Created: []domain.TagCount{}}
+	f := domain.Filters{Result: true, Tags: []domain.TagCount{}, Types: []domain.TagCount{}, Created: []domain.TagCount{}, Lang: []domain.TagCount{}}
 	ids, err := s.AccessibleCollectionIDs(ctx, userID)
 	if err != nil {
 		return f, err

@@ -304,7 +304,13 @@ func (s *Store) UpdateRaindrop(ctx context.Context, userID, id int64, in domain.
 	if in.Removed != nil && !*in.Removed && current.CollectionID == -99 {
 		current.Removed = false
 		if trashedFrom > 0 {
-			current.CollectionID = trashedFrom
+			var exists bool
+			_ = s.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM collections WHERE id=$1)`, trashedFrom).Scan(&exists)
+			if exists {
+				current.CollectionID = trashedFrom
+			} else {
+				current.CollectionID = -1
+			}
 		} else {
 			current.CollectionID = -1
 		}

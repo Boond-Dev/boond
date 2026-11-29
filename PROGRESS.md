@@ -34,6 +34,15 @@ specification effort. Update it before each commit. Newest entries go at the top
 
 ## Log
 
+### 2026-11-29 — Public descendants and parentId shape
+
+- Fixed public child pages: a non-public child is still readable when an ancestor is
+  public, matching the descendant-inheritance rule; direct child pages now load.
+- Public lookup falls back from a trailing numeric suffix to the literal slug, so
+  slugs like `release-2024` still resolve.
+- `collection.parentId` is always emitted (null for roots) while `parent` stays omitted.
+- Added a public-child page test and member subcollection coverage.
+
 ### 2026-11-29 — Group/root consistency and scoped tags
 
 - Moving an owned collection into a child now removes its root group entry; moving
