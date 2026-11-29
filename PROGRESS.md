@@ -36,6 +36,14 @@ specification effort. Update it before each commit. Newest entries go at the top
 
 ## Log
 
+### 2026-11-29 — Atomic batch delete
+
+- `DELETE /raindrops/{collectionId}` now resolves all selected items first, validates
+  access, and applies trash/permanent deletion in one transaction; any inaccessible
+  item leaves the batch untouched.
+- Refreshes collection counts, owner stats, and tag counts after the transaction.
+- Added coverage through the existing batch create/update/delete HTTP test.
+
 ### 2026-11-29 — Atomic batch raindrop create
 
 - Extracted raindrop preparation and insert logic into shared helpers.

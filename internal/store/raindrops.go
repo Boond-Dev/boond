@@ -398,13 +398,56 @@ func (s *Store) BatchDeleteRaindrops(ctx context.Context, userID, collectionID i
 		}
 		ids = all
 	}
-	count := 0
-	for _, id := range ids {
-		if err := s.DeleteRaindrop(ctx, userID, id); err == nil {
-			count++
-		}
+	if len(ids) == 0 {
+		return 0, nil
 	}
-	return count, nil
+	items := make([]*domain.Raindrop, 0, len(ids))
+	for _, id := range ids {
+		item, err := s.GetRaindrop(ctx, userID, id)
+		if err != nil {
+			return 0, err
+		}
+		items = append(items, item)
+	}
+	owners := map[int64]bool{}
+	err := s.InTx(ctx, func(tx pgx.Tx) error {
+		for _, item := range items {
+			if item.CollectionID == -99 {
+				if _, err := tx.Exec(ctx, `DELETE FROM raindrops WHERE id=$1`, item.ID); err != nil {
+					return err
+				}
+			} else {
+				if _, err := tx.Exec(ctx, `UPDATE raindrops SET trashed_from_collection_id=collection_id,
+					collection_id=-99, removed=TRUE, updated_at=now() WHERE id=$1`, item.ID); err != nil {
+					return err
+				}
+			}
+			if item.CollectionID > 0 {
+				if _, err := tx.Exec(ctx, `UPDATE collections SET count=(SELECT count(*) FROM raindrops
+					WHERE collection_id=$1 AND deleted_at IS NULL), updated_at=now(),
+					version=version+1, last_action=nextval('last_action_seq') WHERE id=$1`, item.CollectionID); err != nil {
+					return err
+				}
+			}
+			owners[item.User.ID] = true
+		}
+		if _, err := tx.Exec(ctx, `UPDATE users SET last_action=nextval('last_action_seq'), updated_at=now() WHERE id=$1`, userID); err != nil {
+			return err
+		}
+		for owner := range owners {
+			if err := s.recountTagsTx(ctx, tx, owner); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	for owner := range owners {
+		_ = s.RefreshStats(ctx, owner)
+	}
+	return len(items), nil
 }
 
 func (s *Store) loadRaindropTags(ctx context.Context, r *domain.Raindrop) error {
