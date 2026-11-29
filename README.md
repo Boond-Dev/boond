@@ -71,5 +71,8 @@ and reconstructed architecture live under [`docs/`](docs/README.md).
 
 ## Status
 
-See [`PROGRESS.md`](PROGRESS.md) for the live status. The first deliverable is the
-server specification; implementation follows once the spec is reviewed.
+**Specification: complete draft, reviewed against the client call sites and the public
+API docs.** No server code has been written yet, by design; the next milestone is the
+Go module skeleton and Phase 1 (auth/sessions). See [`PROGRESS.md`](PROGRESS.md) for the
+live status and [`docs/open-questions.md`](docs/open-questions.md) for the remaining
+protocol decisions.
