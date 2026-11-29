@@ -692,6 +692,9 @@ func TestIntegrationHTTPUploads(t *testing.T) {
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("avatar status=%d", res.StatusCode)
 	}
+	if got := res.Header.Get("Cross-Origin-Resource-Policy"); got != "cross-origin" {
+		t.Fatalf("avatar CORP=%q", got)
+	}
 	imgCfg, _, err := image.DecodeConfig(bytes.NewReader(avatarBytes))
 	if err != nil || imgCfg.Width != 512 || imgCfg.Height != 512 {
 		t.Fatalf("avatar dimensions=%dx%d err=%v", imgCfg.Width, imgCfg.Height, err)

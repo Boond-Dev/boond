@@ -331,6 +331,9 @@ func (s *Server) media(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", ct)
 	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	// The web client can run on a different origin from the API. When that page
+	// enables COEP, cross-origin avatar/cover images need an explicit CORP grant.
+	w.Header().Set("Cross-Origin-Resource-Policy", "cross-origin")
 	http.ServeContent(w, r, filepath.Base(key), time.Time{}, io.NewSectionReader(f, 0, size))
 }
 
