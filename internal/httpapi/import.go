@@ -209,7 +209,17 @@ func parseNetscape(data []byte) (*importNode, error) {
 				lastBookmark = &cur.Bookmarks[len(cur.Bookmarks)-1]
 			case "dd":
 				if lastBookmark != nil {
-					lastBookmark.Excerpt = strings.TrimSpace(nextText(z))
+					text, boundary, boundaryTag := nextTextBoundary(z)
+					lastBookmark.Excerpt = strings.TrimSpace(text)
+					// A <DD> description is followed by the next <DT> or by the
+					// folder's </DL>. nextText has to consume the boundary token
+					// to read the text, so close the folder here when that token
+					// was </DL>; otherwise the next root folder is nested inside
+					// the previous one.
+					if boundary == xhtml.EndTagToken && boundaryTag == "dl" && len(stack) > 0 {
+						cur = stack[len(stack)-1]
+						stack = stack[:len(stack)-1]
+					}
 				}
 			}
 		case xhtml.EndTagToken:
@@ -226,14 +236,22 @@ func parseNetscape(data []byte) (*importNode, error) {
 }
 
 func nextText(z *xhtml.Tokenizer) string {
+	text, _, _ := nextTextBoundary(z)
+	return text
+}
+
+// nextTextBoundary returns the text and the start/end tag that terminated it.
+// The boundary token is consumed by the tokenizer, so callers that care about
+// it (notably <DD> followed by </DL>) must handle it themselves.
+func nextTextBoundary(z *xhtml.Tokenizer) (string, xhtml.TokenType, string) {
 	var b strings.Builder
 	for {
 		tt := z.Next()
 		if tt == xhtml.ErrorToken {
-			return xhtml.UnescapeString(b.String())
+			return xhtml.UnescapeString(b.String()), tt, ""
 		}
 		if tt == xhtml.EndTagToken || tt == xhtml.StartTagToken {
-			return xhtml.UnescapeString(b.String())
+			return xhtml.UnescapeString(b.String()), tt, strings.ToLower(z.Token().Data)
 		}
 		if tt == xhtml.TextToken {
 			b.Write(z.Text())

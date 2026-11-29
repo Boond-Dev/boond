@@ -36,6 +36,19 @@ specification effort. Update it before each commit. Newest entries go at the top
 
 ## Log
 
+### 2026-11-29 — Import tree and Unsorted fixes
+
+- Root-caused the destroyed folder tree: `<DD>` descriptions immediately before a
+  folder's `</DL>` consumed the closing token, so the parser never popped that folder;
+  every later root was nested under the previous one.
+- Added boundary-aware text reading and close-tag handling; the actual 4,000-bookmark
+  export now parses to the expected roots (EMO, FANDOMS, PIRACY, GAMING, Genshin,
+  LISTS, TECHNOLOGY, HARDWARE, WORK, YOUTUBE, ENTERTAINMENT, Kdramas).
+- The web client's importer now sends the export's synthetic `Unsorted` folder to the
+  system Unsorted collection instead of creating a visible collection.
+- Reduced import write amplification: affected-tag recounts, one collection-count
+  update per batch, and serialized group saves.
+
 ### 2026-11-29 — Self-hosted web client and live smoke test
 
 - Added `web/`: a prebuilt, connection-only patch of the upstream MIT web client.

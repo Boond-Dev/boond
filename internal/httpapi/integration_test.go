@@ -437,6 +437,24 @@ func TestIntegrationHTTPImport(t *testing.T) {
 		t.Fatalf("netscape roots=%+v", items)
 	}
 
+	// A <DD> description immediately before </DL> must not consume the close
+	// tag; otherwise subsequent root folders are nested into the previous one.
+	ddNetscape := `<!DOCTYPE NETSCAPE-Bookmark-file-1><DL><p>
+<DT><H3>First</H3><DL><p><DT><A HREF="https://example.com/1">One</A><DD>note</DL><p>
+<DT><H3>Second</H3><DL><p><DT><A HREF="https://example.com/2">Two</A></DL><p>
+<DT><H3>Third</H3><DL><p><DT><A HREF="https://example.com/3">Three</A></DL><p>
+</DL><p>`
+	res = c.upload("/v1/import/file", "import", "dd.html", []byte(ddNetscape), nil)
+	items := res["items"].([]any)
+	if len(items) != 3 {
+		t.Fatalf("DD roots=%+v", items)
+	}
+	for i, want := range []string{"First", "Second", "Third"} {
+		if items[i].(map[string]any)["title"] != want {
+			t.Fatalf("DD root %d=%+v", i, items[i])
+		}
+	}
+
 	csvData := "\xEF\xBB\xBFurl,title,folder,tags\nhttps://example.com/c,C,Work/Deep,\"x,y\"\n"
 	res = c.upload("/v1/import/file", "import", "bookmarks.csv", []byte(csvData), nil)
 	count = res["count"].(map[string]any)
