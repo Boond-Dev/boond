@@ -94,8 +94,8 @@ func (s *Server) mergeCollections(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, domain.Validation("body", "invalid JSON body"))
 		return
 	}
-	if len(body.IDs) == 0 || body.To == 0 {
-		s.fail(w, r, domain.Validation("body", "to and ids are required"))
+	if len(body.IDs) == 0 || len(body.IDs) > 100 || body.To == 0 {
+		s.fail(w, r, domain.Validation("body", "to and 1–100 ids are required"))
 		return
 	}
 	moved, err := s.store.MergeCollections(r.Context(), u.ID, body.To, body.IDs)

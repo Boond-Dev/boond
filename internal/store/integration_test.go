@@ -261,6 +261,33 @@ func TestIntegrationSharingAndPublic(t *testing.T) {
 	}
 }
 
+func TestIntegrationCleanEmptyTree(t *testing.T) {
+	st := testStore(t)
+	ctx := context.Background()
+	u, err := st.CreateUser(ctx, "cleaner", "cleaner@example.com", "Cleaner", "", 100<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parent, err := st.CreateCollection(ctx, u.ID, domain.CollectionInput{Title: strptr("Empty parent")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CreateCollection(ctx, u.ID, domain.CollectionInput{Title: strptr("Empty child"), ParentID: &parent.ID, ParentSet: true}); err != nil {
+		t.Fatal(err)
+	}
+	n, err := st.CleanCollections(ctx, u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 2 {
+		t.Fatalf("cleaned=%d", n)
+	}
+	list, err := st.ListCollections(ctx, u.ID)
+	if err != nil || len(list) != 0 {
+		t.Fatalf("remaining=%+v err=%v", list, err)
+	}
+}
+
 func TestIntegrationNestedSharingAndTags(t *testing.T) {
 	st := testStore(t)
 	ctx := context.Background()

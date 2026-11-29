@@ -550,21 +550,20 @@ func (s *Store) BulkCollections(ctx context.Context, userID int64, expanded *boo
 }
 
 func (s *Store) CleanCollections(ctx context.Context, userID int64) (int, error) {
-	var count int
-	err := s.DB.QueryRow(ctx, `WITH RECURSIVE descendants AS (
-		SELECT id, parent_id, count FROM collections WHERE owner_id=$1
-	), empty AS (
-		SELECT id FROM collections c WHERE owner_id=$1 AND c.count=0
-		AND NOT EXISTS (SELECT 1 FROM collections ch WHERE ch.parent_id=c.id)
-	) SELECT count(*) FROM empty`, userID).Scan(&count)
-	if err != nil {
-		return 0, err
-	}
-	if count > 0 {
-		_, err = s.DB.Exec(ctx, `DELETE FROM collections c WHERE owner_id=$1 AND c.count=0
+	total := 0
+	for {
+		tag, err := s.DB.Exec(ctx, `DELETE FROM collections c WHERE c.owner_id=$1 AND c.count=0
 			AND NOT EXISTS (SELECT 1 FROM collections ch WHERE ch.parent_id=c.id)`, userID)
+		if err != nil {
+			return total, err
+		}
+		n := int(tag.RowsAffected())
+		total += n
+		if n == 0 {
+			break
+		}
 	}
-	return count, err
+	return total, nil
 }
 
 func (s *Store) LastAction(ctx context.Context, userID, collectionID int64) (string, string, error) {

@@ -183,8 +183,8 @@ func (s *Server) deleteCollections(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		IDs []int64 `json:"ids"`
 	}
-	if err := decodeJSON(r, &body); err != nil || len(body.IDs) == 0 {
-		s.fail(w, r, domain.Validation("ids", "nothing selected"))
+	if err := decodeJSON(r, &body); err != nil || len(body.IDs) == 0 || len(body.IDs) > 100 {
+		s.fail(w, r, domain.Validation("ids", "select between 1 and 100 collections"))
 		return
 	}
 	count := 0

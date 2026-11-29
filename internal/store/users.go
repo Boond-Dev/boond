@@ -261,7 +261,7 @@ func (s *Store) groupCollectionIDs(ctx context.Context, groupID string) ([]int64
 		return nil, err
 	}
 	defer rows.Close()
-	var ids []int64
+	ids := []int64{}
 	for rows.Next() {
 		var id int64
 		if err := rows.Scan(&id); err != nil {
@@ -277,6 +277,14 @@ func (s *Store) ReplaceGroups(ctx context.Context, userID int64, groups []domain
 		return domain.Validation("groups", "too many groups")
 	}
 	seen := map[string]bool{}
+	accessible, _, _, err := s.accessibleCollectionIDs(ctx, userID)
+	if err != nil {
+		return err
+	}
+	allowed := map[int64]bool{}
+	for _, id := range accessible {
+		allowed[id] = true
+	}
 	for i, g := range groups {
 		if g.ID == "" {
 			g.ID = fmt.Sprintf("g%d", i+1)
@@ -293,6 +301,11 @@ func (s *Store) ReplaceGroups(ctx context.Context, userID int64, groups []domain
 		}
 		if len(g.Collections) > 10000 {
 			return domain.Validation("groups", "too many collections")
+		}
+		for _, id := range g.Collections {
+			if id > 0 && !allowed[id] {
+				return domain.Validation("groups", "collection is not accessible")
+			}
 		}
 	}
 	return s.InTx(ctx, func(tx pgx.Tx) error {
