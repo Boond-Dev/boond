@@ -72,7 +72,16 @@ func (s *Server) renameTags(w http.ResponseWriter, r *http.Request) {
 	if body.Tag != "" {
 		names = append(names, body.Tag)
 	}
-	if err := s.store.RenameTags(r.Context(), u.ID, names, body.Replace); err != nil {
+	collectionID := int64(0)
+	if raw := pathParam(r, "collectionId"); raw != "" {
+		id, err := parseID(r, "collectionId")
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		collectionID = id
+	}
+	if err := s.store.RenameTags(r.Context(), u.ID, collectionID, names, body.Replace); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -91,7 +100,16 @@ func (s *Server) deleteTags(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, domain.Validation("body", "invalid JSON body"))
 		return
 	}
-	if err := s.store.DeleteTags(r.Context(), u.ID, body.Tags); err != nil {
+	collectionID := int64(0)
+	if raw := pathParam(r, "collectionId"); raw != "" {
+		id, err := parseID(r, "collectionId")
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		collectionID = id
+	}
+	if err := s.store.DeleteTags(r.Context(), u.ID, collectionID, body.Tags); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -104,7 +122,7 @@ func (s *Server) legacyTagDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := r.URL.Query().Get("tag")
-	if err := s.store.DeleteTags(r.Context(), u.ID, []string{name}); err != nil {
+	if err := s.store.DeleteTags(r.Context(), u.ID, 0, []string{name}); err != nil {
 		s.fail(w, r, err)
 		return
 	}

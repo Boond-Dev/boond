@@ -261,6 +261,42 @@ func TestIntegrationSharingAndPublic(t *testing.T) {
 	}
 }
 
+func TestIntegrationScopedTagRename(t *testing.T) {
+	st := testStore(t)
+	ctx := context.Background()
+	u, err := st.CreateUser(ctx, "tagger", "tagger@example.com", "Tagger", "", 100<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, _ := st.CreateCollection(ctx, u.ID, domain.CollectionInput{Title: strptr("A")})
+	b, _ := st.CreateCollection(ctx, u.ID, domain.CollectionInput{Title: strptr("B")})
+	for _, c := range []*domain.Collection{a, b} {
+		if _, err := st.CreateRaindrop(ctx, u.ID, domain.RaindropInput{
+			Link: strptr("https://example.com/" + c.Slug), CollectionID: &c.ID, Tags: &[]string{"old"},
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := st.RenameTags(ctx, u.ID, a.ID, []string{"old"}, "new"); err != nil {
+		t.Fatal(err)
+	}
+	tagsA, _ := st.ListTags(ctx, u.ID, a.ID, false)
+	tagsB, _ := st.ListTags(ctx, u.ID, b.ID, false)
+	if len(tagsA) != 1 || tagsA[0].ID != "new" {
+		t.Fatalf("tags A=%+v", tagsA)
+	}
+	if len(tagsB) != 1 || tagsB[0].ID != "old" {
+		t.Fatalf("tags B=%+v", tagsB)
+	}
+	if err := st.DeleteTags(ctx, u.ID, a.ID, []string{"new"}); err != nil {
+		t.Fatal(err)
+	}
+	tagsA, _ = st.ListTags(ctx, u.ID, a.ID, false)
+	if len(tagsA) != 0 {
+		t.Fatalf("tags A after delete=%+v", tagsA)
+	}
+}
+
 func TestIntegrationCleanEmptyTree(t *testing.T) {
 	st := testStore(t)
 	ctx := context.Background()

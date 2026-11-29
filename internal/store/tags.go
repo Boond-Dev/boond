@@ -42,7 +42,11 @@ func (s *Store) ListTags(ctx context.Context, userID, collectionID int64, nested
 func (s *Store) tagScopeIDs(ctx context.Context, userID, collectionID int64, nested bool) ([]int64, error) {
 	switch collectionID {
 	case 0:
-		return s.AccessibleCollectionIDs(ctx, userID)
+		ids, err := s.AccessibleCollectionIDs(ctx, userID)
+		if err != nil {
+			return nil, err
+		}
+		return append(ids, -1), nil
 	case -1:
 		return []int64{-1}, nil
 	case -99:
@@ -62,7 +66,18 @@ func (s *Store) tagScopeIDs(ctx context.Context, userID, collectionID int64, nes
 	}
 }
 
-func (s *Store) RenameTags(ctx context.Context, userID int64, names []string, replace string) error {
+func (s *Store) tagScopeSQL(ctx context.Context, userID, collectionID int64, nested bool, argStart int) (string, []any, error) {
+	ids, err := s.tagScopeIDs(ctx, userID, collectionID, nested)
+	if err != nil {
+		return "", nil, err
+	}
+	if len(ids) == 0 {
+		return "FALSE", nil, nil
+	}
+	return fmt.Sprintf("r.collection_id = ANY($%d)", argStart), []any{ids}, nil
+}
+
+func (s *Store) RenameTags(ctx context.Context, userID, collectionID int64, names []string, replace string) error {
 	replace = strings.TrimSpace(replace)
 	if replace == "" {
 		return domain.Validation("replace", "replace is required")
@@ -72,6 +87,14 @@ func (s *Store) RenameTags(ctx context.Context, userID int64, names []string, re
 	}
 	if len(names) == 0 {
 		return domain.Validation("tags", "tags are required")
+	}
+	insertScopeSQL, scopeArgs, err := s.tagScopeSQL(ctx, userID, collectionID, false, 3)
+	if err != nil {
+		return err
+	}
+	deleteScopeSQL, _, err := s.tagScopeSQL(ctx, userID, collectionID, false, 2)
+	if err != nil {
+		return err
 	}
 	return s.InTx(ctx, func(tx pgx.Tx) error {
 		var targetID int64
@@ -94,25 +117,41 @@ func (s *Store) RenameTags(ctx context.Context, userID int64, names []string, re
 			if err != nil {
 				return err
 			}
+			insertArgs := append([]any{sourceID, targetID}, scopeArgs...)
 			if _, err := tx.Exec(ctx, `INSERT INTO raindrop_tags (raindrop_id, tag_id)
-				SELECT raindrop_id, $2 FROM raindrop_tags WHERE tag_id=$1
-				ON CONFLICT DO NOTHING`, sourceID, targetID); err != nil {
+				SELECT rt.raindrop_id, $2 FROM raindrop_tags rt
+				JOIN raindrops r ON r.id=rt.raindrop_id
+				WHERE rt.tag_id=$1 AND r.deleted_at IS NULL AND `+insertScopeSQL+`
+				ON CONFLICT DO NOTHING`, insertArgs...); err != nil {
 				return err
 			}
-			if _, err := tx.Exec(ctx, `DELETE FROM raindrop_tags WHERE tag_id=$1`, sourceID); err != nil {
+			deleteArgs := append([]any{sourceID}, scopeArgs...)
+			if _, err := tx.Exec(ctx, `DELETE FROM raindrop_tags rt USING raindrops r
+				WHERE rt.raindrop_id=r.id AND rt.tag_id=$1 AND r.deleted_at IS NULL AND `+deleteScopeSQL,
+				deleteArgs...); err != nil {
 				return err
 			}
-			if _, err := tx.Exec(ctx, `DELETE FROM tags WHERE id=$1`, sourceID); err != nil {
+			var left int
+			if err := tx.QueryRow(ctx, `SELECT count(*) FROM raindrop_tags WHERE tag_id=$1`, sourceID).Scan(&left); err != nil {
 				return err
+			}
+			if left == 0 {
+				if _, err := tx.Exec(ctx, `DELETE FROM tags WHERE id=$1`, sourceID); err != nil {
+					return err
+				}
 			}
 		}
 		return s.recountTagsTx(ctx, tx, userID)
 	})
 }
 
-func (s *Store) DeleteTags(ctx context.Context, userID int64, names []string) error {
+func (s *Store) DeleteTags(ctx context.Context, userID, collectionID int64, names []string) error {
 	if len(names) == 0 {
 		return domain.Validation("tags", "tags are required")
+	}
+	scopeSQL, scopeArgs, err := s.tagScopeSQL(ctx, userID, collectionID, false, 2)
+	if err != nil {
+		return err
 	}
 	return s.InTx(ctx, func(tx pgx.Tx) error {
 		for _, name := range names {
@@ -128,11 +167,20 @@ func (s *Store) DeleteTags(ctx context.Context, userID int64, names []string) er
 			if err != nil {
 				return err
 			}
-			if _, err := tx.Exec(ctx, `DELETE FROM raindrop_tags WHERE tag_id=$1`, id); err != nil {
+			args := append([]any{id}, scopeArgs...)
+			if _, err := tx.Exec(ctx, `DELETE FROM raindrop_tags rt USING raindrops r
+				WHERE rt.raindrop_id=r.id AND rt.tag_id=$1 AND r.deleted_at IS NULL AND `+scopeSQL,
+				args...); err != nil {
 				return err
 			}
-			if _, err := tx.Exec(ctx, `DELETE FROM tags WHERE id=$1`, id); err != nil {
+			var left int
+			if err := tx.QueryRow(ctx, `SELECT count(*) FROM raindrop_tags WHERE tag_id=$1`, id).Scan(&left); err != nil {
 				return err
+			}
+			if left == 0 {
+				if _, err := tx.Exec(ctx, `DELETE FROM tags WHERE id=$1`, id); err != nil {
+					return err
+				}
 			}
 		}
 		return s.recountTagsTx(ctx, tx, userID)
