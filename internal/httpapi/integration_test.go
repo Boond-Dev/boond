@@ -725,7 +725,8 @@ func TestIntegrationHTTPFlow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.CreateUser(context.Background(), "carol", "carol@example.com", "Carol", hash, 100<<20); err != nil {
+	carol, err := st.CreateUser(context.Background(), "carol", "carol@example.com", "Carol", hash, 100<<20)
+	if err != nil {
 		t.Fatal(err)
 	}
 	c := newClient(t, ts.URL)
@@ -760,6 +761,14 @@ func TestIntegrationHTTPFlow(t *testing.T) {
 		"tags": []string{"Read"},
 	}, http.StatusOK)
 	did := int64(drop["item"].(map[string]any)["_id"].(float64))
+
+	if err := st.SetArchiveStatus(context.Background(), carol.ID, did, "ready", 123, ""); err != nil {
+		t.Fatal(err)
+	}
+	cache := c.do("GET", fmt.Sprintf("/v1/raindrop/%d/cache?json=1", did), nil, http.StatusOK)
+	if cache["link"] == nil {
+		t.Fatalf("cache=%+v", cache)
+	}
 
 	list := c.do("GET", fmt.Sprintf("/v1/raindrops/%d", cid), nil, http.StatusOK)
 	if list["count"].(float64) != 1 {

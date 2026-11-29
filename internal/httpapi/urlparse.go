@@ -139,6 +139,11 @@ func (s *Server) cacheFile(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, domain.NewError(http.StatusNotFound, "cache_not_ready", "cache is not ready"))
 		return
 	}
+	if r.URL.Query().Get("json") == "1" {
+		link := strings.TrimRight(s.cfg.APIURL.String(), "/") + fmt.Sprintf("/v1/raindrop/%d/cache", item.ID)
+		writeJSON(w, http.StatusOK, map[string]any{"result": true, "link": link})
+		return
+	}
 	key := fmt.Sprintf("cache/%d/%d.html", item.User.ID, item.ID)
 	f, size, err := s.blobs.Open(key)
 	if err != nil {
@@ -146,5 +151,9 @@ func (s *Server) cacheFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer f.Close()
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if r.URL.Query().Has("download") {
+		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="archive-%d.html"`, item.ID))
+	}
 	http.ServeContent(w, r, "archive.html", time.Time{}, io.NewSectionReader(f, 0, size))
 }

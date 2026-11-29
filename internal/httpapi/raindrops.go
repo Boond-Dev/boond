@@ -107,6 +107,11 @@ func (s *Server) createRaindrops(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	for i, item := range created {
+		if i < len(body.Items) && body.Items[i].input().PlayParse {
+			s.scheduleArchive(u.ID, item.ID, item.Link)
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"result": true, "items": created})
 }
 
@@ -146,6 +151,9 @@ func (s *Server) createRaindrop(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	if p.input().PlayParse {
+		s.scheduleArchive(u.ID, item.ID, item.Link)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"result": true, "item": item})
 }
 
@@ -168,6 +176,9 @@ func (s *Server) updateRaindrop(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.fail(w, r, err)
 		return
+	}
+	if p.input().PlayParse {
+		s.scheduleArchive(u.ID, item.ID, item.Link)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"result": true, "item": item})
 }

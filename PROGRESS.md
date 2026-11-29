@@ -36,6 +36,18 @@ specification effort. Update it before each commit. Newest entries go at the top
 
 ## Log
 
+### 2026-11-29 — Archive capture and cache serving
+
+- Added an SSRF-guarded archive fetcher with private-IP checks at DNS and dial time,
+  redirect limits, size/time caps, and HTML sanitization (removes scripts, frames,
+  forms, event handlers, and `javascript:` URLs; absolutizes relative URLs).
+- `pleaseParse` now schedules background capture; success stores
+  `cache/{owner}/{id}.html` and marks `cache.ready`, failures store the specific
+  `invalid-origin`/`invalid-timeout`/`invalid-size`/`failed` status.
+- `GET /raindrop/{id}/cache` serves the archived HTML, supports `?download`, and
+  `?json=1` returns an authenticated cache link.
+- Added sanitizer/SSRF unit tests and a cache-status HTTP test.
+
 ### 2026-11-29 — Reminder sweep and device registration
 
 - Added `reminder_sent_at` and `push_devices`.
