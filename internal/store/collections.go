@@ -394,10 +394,12 @@ func (s *Store) UpdateCollection(ctx context.Context, userID, id int64, in domai
 		}
 		c.Cover = *in.Cover
 	}
+	oldSort := c.Sort
 	if in.Sort != nil {
 		c.Sort = *in.Sort
 	}
 	parent := c.ParentID
+	oldParent := c.ParentID
 	if in.ParentSet || in.ParentID != nil {
 		if in.ParentID == nil || *in.ParentID == 0 {
 			parent = nil
@@ -414,6 +416,20 @@ func (s *Store) UpdateCollection(ctx context.Context, userID, id int64, in domai
 			}
 			pid := p.ID
 			parent = &pid
+		}
+	}
+	parentChanged := !sameInt64(oldParent, parent)
+	if parentChanged && in.Sort == nil {
+		_ = s.DB.QueryRow(ctx, `SELECT coalesce(max(sort),0)+1 FROM collections
+			WHERE owner_id=$1 AND parent_id IS NOT DISTINCT FROM $2 AND id<>$3`,
+			c.User.ID, parent, id).Scan(&c.Sort)
+	}
+	sortChanged := c.Sort != oldSort || parentChanged
+	if sortChanged {
+		if _, err := s.DB.Exec(ctx, `UPDATE collections SET sort=sort+1
+			WHERE owner_id=$1 AND parent_id IS NOT DISTINCT FROM $2 AND id<>$3 AND sort >= $4`,
+			c.User.ID, parent, id, c.Sort); err != nil {
+			return nil, err
 		}
 	}
 	cover, _ := json.Marshal(c.Cover)
@@ -613,6 +629,13 @@ func (s *Store) appendCollectionToGroups(ctx context.Context, userID, collection
 
 func validView(v string) bool {
 	return v == "list" || v == "simple" || v == "grid" || v == "masonry"
+}
+
+func sameInt64(a, b *int64) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return *a == *b
 }
 
 func validColor(v string) bool {

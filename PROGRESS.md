@@ -36,6 +36,14 @@ specification effort. Update it before each commit. Newest entries go at the top
 
 ## Log
 
+### 2026-11-29 — Collection ordering and moves
+
+- Moving a collection into a child removes its root-group entry; moving it back to
+  root re-adds it.
+- Updating `sort` now shifts siblings in the destination parent; moving without an
+  explicit sort appends at the end.
+- Added integration coverage for move → nested → root and root reordering.
+
 ### 2026-11-29 — Public descendants and parentId shape
 
 - Fixed public child pages: a non-public child is still readable when an ancestor is

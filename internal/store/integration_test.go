@@ -324,6 +324,52 @@ func TestIntegrationScopedTagRename(t *testing.T) {
 	}
 }
 
+func TestIntegrationCollectionMoveAndReorder(t *testing.T) {
+	st := testStore(t)
+	ctx := context.Background()
+	u, err := st.CreateUser(ctx, "mover", "mover@example.com", "Mover", "", 100<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, _ := st.CreateCollection(ctx, u.ID, domain.CollectionInput{Title: strptr("A")})
+	b, _ := st.CreateCollection(ctx, u.ID, domain.CollectionInput{Title: strptr("B")})
+	moved, err := st.UpdateCollection(ctx, u.ID, a.ID, domain.CollectionInput{ParentID: &b.ID, ParentSet: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if moved.ParentID == nil || *moved.ParentID != b.ID {
+		t.Fatalf("move failed: %+v", moved)
+	}
+	u2, _ := st.GetUserByID(ctx, u.ID)
+	for _, cid := range u2.Groups[0].Collections {
+		if cid == a.ID {
+			t.Fatalf("child stayed in root group: %+v", u2.Groups)
+		}
+	}
+	if _, err := st.UpdateCollection(ctx, u.ID, a.ID, domain.CollectionInput{ParentSet: true}); err != nil {
+		t.Fatal(err)
+	}
+	u2, _ = st.GetUserByID(ctx, u.ID)
+	found := false
+	for _, cid := range u2.Groups[0].Collections {
+		if cid == a.ID {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("root not re-added to group: %+v", u2.Groups)
+	}
+	if _, err := st.UpdateCollection(ctx, u.ID, b.ID, domain.CollectionInput{Sort: floatPtr(0)}); err != nil {
+		t.Fatal(err)
+	}
+	list, _ := st.ListCollections(ctx, u.ID)
+	if len(list) != 2 || list[0].ID != b.ID {
+		t.Fatalf("reorder failed: %+v", list)
+	}
+}
+
+func floatPtr(v float64) *float64 { return &v }
+
 func TestIntegrationCleanEmptyTree(t *testing.T) {
 	st := testStore(t)
 	ctx := context.Background()
