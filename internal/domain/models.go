@@ -261,6 +261,27 @@ type Stats struct {
 	Meta   StatsMeta   `json:"meta"`
 }
 
+type OAuthClient struct {
+	ID          string   `json:"_id"`
+	Name        string   `json:"name"`
+	Description string   `json:"description"`
+	Site        string   `json:"site"`
+	Icon        string   `json:"icon,omitempty"`
+	Redirects   []string `json:"redirects"`
+	Secret      string   `json:"secret,omitempty"`
+	Created     Time     `json:"created"`
+}
+
+type OAuthConnection struct {
+	ID          string   `json:"_id"`
+	Name        string   `json:"name"`
+	Description string   `json:"description"`
+	Site        string   `json:"site"`
+	Icon        string   `json:"icon,omitempty"`
+	Redirects   []string `json:"redirects"`
+	Created     Time     `json:"created"`
+}
+
 type TagCount struct {
 	ID    string `json:"_id"`
 	Count int    `json:"count"`

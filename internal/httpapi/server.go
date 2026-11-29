@@ -244,11 +244,21 @@ func (s *Server) importRoutes(r chi.Router) {
 }
 
 func (s *Server) oauthRoutes(r chi.Router) {
-	r.Get("/authorize", s.notImplementedAuth("OAuth authorization is not implemented yet"))
-	r.Post("/authorize", s.notImplementedAuth("OAuth authorization is not implemented yet"))
-	r.Post("/access_token", s.notImplemented("OAuth token exchange is not implemented yet"))
-	r.Get("/connections", s.notImplementedAuth("OAuth connections are not implemented yet"))
-	r.Get("/clients", s.notImplementedAuth("OAuth clients are not implemented yet"))
+	r.Get("/authorize", s.authorize)
+	r.Post("/authorize", s.authorize)
+	r.Post("/access_token", s.accessToken)
+	r.Get("/connections", s.oauthConnections)
+	r.Get("/clients", s.listOAuthClients)
+	r.Post("/clients", s.createOAuthClient)
+	r.Post("/client", s.createOAuthClient)
+	r.Get("/client/{id}", s.getOAuthClient)
+	r.Put("/client/{id}", s.updateOAuthClient)
+	r.Delete("/client/{id}", s.deleteOAuthClient)
+	r.Put("/client/{id}/revoke", s.revokeOAuthClient)
+	r.Put("/client/{id}/reset_secret", s.resetOAuthSecret)
+	r.Get("/client/{id}/test_token", s.oauthTestToken)
+	r.Post("/client/{id}/test_token", s.oauthTestToken)
+	r.Put("/client/{id}/icon", s.notImplementedAuth("OAuth client icons are not implemented yet"))
 }
 
 func (s *Server) notImplementedAuth(message string) http.HandlerFunc {

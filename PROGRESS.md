@@ -9,11 +9,10 @@ specification effort. Update it before each commit. Newest entries go at the top
 - Core server and collaboration slice are implemented and passing embedded-Postgres
   integration tests: config, schema, cookie auth, users, collections, raindrops,
   tags, filters, basic search, sharing roles/invites, public pages, and RSS.
-- Next: OAuth clients/tokens, then imports/exports and backups.
+- Next: imports/exports and backups.
 
 ## Next
 
-- Implement OAuth clients/tokens and authorization-code/test-token flows.
 - Implement import/export and backups.
 - Implement global highlights, recent searches, collection merge, and archive.
 - Resolve the remaining protocol unknowns with a disposable live-account probe.
@@ -33,6 +32,18 @@ specification effort. Update it before each commit. Newest entries go at the top
   Pro-feature policy, client compatibility, and open questions.
 
 ## Log
+
+### 2026-11-29 — OAuth applications and bearer tokens
+
+- Added migration `0002_oauth.sql`: client icons/test tokens and authorization codes.
+- Added client CRUD, secret rotation, owner-vs-connected-user revoke semantics,
+  test tokens, and connection listing.
+- Added authorization-code flow with registered redirect validation, state, PKCE
+  (S256/plain), one-time codes, refresh-token rotation, password grant, and bearer
+  access-token issuance.
+- Added OAuth consent HTML and JSON consent data.
+- Added an integration test covering client creation, test-token bearer auth,
+  authorize → code → token → user, connections, and revoke.
 
 ### 2026-11-29 — Uploads, files, covers, avatars
 

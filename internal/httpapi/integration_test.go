@@ -5,6 +5,7 @@ package httpapi
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -181,6 +182,126 @@ func TestIntegrationHTTPSharingPublic(t *testing.T) {
 	}); code != http.StatusForbidden {
 		t.Fatalf("viewer write status=%d", code)
 	}
+}
+
+func TestIntegrationHTTPOAuth(t *testing.T) {
+	ts, st := integrationServer(t)
+	hash, _ := auth.HashPassword("password123")
+	if _, err := st.CreateUser(context.Background(), "oauthuser", "oauth@example.com", "OAuth User", hash, 100<<20); err != nil {
+		t.Fatal(err)
+	}
+	c := newClient(t, ts.URL)
+	c.do("POST", "/v1/auth/email/login", map[string]any{"email": "oauthuser", "password": "password123"}, http.StatusOK)
+
+	created := c.do("POST", "/v1/oauth/client", map[string]any{
+		"name": "Test App", "site": "https://app.example.com",
+		"redirects": []string{"https://app.example.com/callback"},
+	}, http.StatusOK)
+	client := created["item"].(map[string]any)
+	clientID := client["_id"].(string)
+	secret := client["secret"].(string)
+	if len(clientID) != 24 || !strings.HasPrefix(secret, "rds_") {
+		t.Fatalf("client=%+v", client)
+	}
+	listed := c.do("GET", "/v1/oauth/clients", nil, http.StatusOK)
+	if len(listed["items"].([]any)) != 1 {
+		t.Fatalf("clients=%+v", listed)
+	}
+
+	// Test token is a normal bearer token.
+	test := c.do("GET", "/v1/oauth/client/"+clientID+"/test_token", nil, http.StatusOK)
+	testToken := test["token"].(string)
+	req, _ := http.NewRequest(http.MethodGet, ts.URL+"/v1/user", nil)
+	req.Header.Set("Authorization", "Bearer "+testToken)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("test token status=%d", res.StatusCode)
+	}
+
+	// Authorization-code flow with PKCE.
+	verifier := "abcdefghijklmnopqrstuvwxyz0123456789"
+	sum := sha256.Sum256([]byte(verifier))
+	challenge := base64.RawURLEncoding.EncodeToString(sum[:])
+	authURL := ts.URL + "/v1/oauth/authorize?client_id=" + clientID +
+		"&redirect_uri=" + url.QueryEscape("https://app.example.com/callback") +
+		"&response_type=code&state=xyz&scope=read&code_challenge=" + challenge + "&code_challenge_method=S256"
+	req, _ = http.NewRequest(http.MethodGet, authURL, nil)
+	req.Header.Set("Accept", "application/json")
+	res, err = c.http.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("authorize GET status=%d", res.StatusCode)
+	}
+	form := url.Values{
+		"client_id": {clientID}, "redirect_uri": {"https://app.example.com/callback"},
+		"response_type": {"code"}, "state": {"xyz"}, "scope": {"read"},
+		"code_challenge": {challenge}, "code_challenge_method": {"S256"}, "decision": {"allow"},
+	}
+	req, _ = http.NewRequest(http.MethodPost, ts.URL+"/v1/oauth/authorize", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Origin", "http://localhost:8080")
+	noFollow := &http.Client{Jar: c.http.Jar, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	res, err = noFollow.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	loc, _ := url.Parse(res.Header.Get("Location"))
+	code := loc.Query().Get("code")
+	if res.StatusCode != http.StatusSeeOther || code == "" {
+		t.Fatalf("authorize POST status=%d location=%s", res.StatusCode, loc)
+	}
+
+	tokenForm := url.Values{
+		"grant_type": {"authorization_code"}, "client_id": {clientID}, "client_secret": {secret},
+		"code": {code}, "redirect_uri": {"https://app.example.com/callback"}, "code_verifier": {verifier},
+	}
+	tokenRes := c.postForm("/v1/oauth/access_token", tokenForm, http.StatusOK)
+	access := tokenRes["access_token"].(string)
+	if !strings.HasPrefix(access, "rdt_") || tokenRes["token_type"] != "Bearer" {
+		t.Fatalf("token=%+v", tokenRes)
+	}
+	req, _ = http.NewRequest(http.MethodGet, ts.URL+"/v1/user", nil)
+	req.Header.Set("Authorization", "Bearer "+access)
+	res, err = http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("access token status=%d", res.StatusCode)
+	}
+	conns := c.do("GET", "/v1/oauth/connections", nil, http.StatusOK)
+	if len(conns["items"].([]any)) != 1 {
+		t.Fatalf("connections=%+v", conns)
+	}
+	c.do("PUT", "/v1/oauth/client/"+clientID+"/revoke", nil, http.StatusOK)
+}
+
+func (c *client) postForm(path string, form url.Values, want int) map[string]any {
+	c.t.Helper()
+	req, _ := http.NewRequest(http.MethodPost, c.base+path, strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Origin", "http://localhost:8080")
+	res, err := c.http.Do(req)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	defer res.Body.Close()
+	raw, _ := io.ReadAll(res.Body)
+	if res.StatusCode != want {
+		c.t.Fatalf("%s: status=%d want=%d body=%s", path, res.StatusCode, want, raw)
+	}
+	var out map[string]any
+	_ = json.Unmarshal(raw, &out)
+	return out
 }
 
 func TestIntegrationHTTPUploads(t *testing.T) {
