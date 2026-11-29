@@ -82,6 +82,34 @@ func (s *Server) listRaindrops(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"result": true, "items": items, "count": count})
 }
 
+func (s *Server) createRaindrops(w http.ResponseWriter, r *http.Request) {
+	u, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		Items []raindropPayload `json:"items"`
+	}
+	if err := decodeJSON(r, &body); err != nil {
+		s.fail(w, r, domain.Validation("body", "invalid JSON body"))
+		return
+	}
+	if len(body.Items) == 0 || len(body.Items) > 1000 {
+		s.fail(w, r, domain.Validation("items", "items must contain 1–1000 entries"))
+		return
+	}
+	created := make([]*domain.Raindrop, 0, len(body.Items))
+	for _, p := range body.Items {
+		item, err := s.store.CreateRaindrop(r.Context(), u.ID, p.input())
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		created = append(created, item)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"result": true, "items": created})
+}
+
 func (s *Server) getRaindrop(w http.ResponseWriter, r *http.Request) {
 	u, ok := s.requireUser(w, r)
 	if !ok {

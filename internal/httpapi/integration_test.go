@@ -123,6 +123,33 @@ func (c *client) do(method, path string, body any, want int) map[string]any {
 	return out
 }
 
+func TestIntegrationHTTPBatchCreate(t *testing.T) {
+	ts, st := integrationServer(t)
+	hash, _ := auth.HashPassword("password123")
+	if _, err := st.CreateUser(context.Background(), "batch", "batch@example.com", "Batch", hash, 100<<20); err != nil {
+		t.Fatal(err)
+	}
+	c := newClient(t, ts.URL)
+	c.do("POST", "/v1/auth/email/login", map[string]any{"email": "batch", "password": "password123"}, http.StatusOK)
+	col := c.do("POST", "/v1/collection", map[string]any{"title": "Batch"}, http.StatusOK)
+	cid := int64(col["item"].(map[string]any)["_id"].(float64))
+	out := c.do("POST", "/v1/raindrops", map[string]any{"items": []map[string]any{
+		{"link": "https://example.com/1", "title": "One", "collectionId": cid, "tags": []string{"a"}},
+		{"link": "https://example.com/2", "title": "Two", "collectionId": cid, "tags": []string{"a", "b"}},
+	}}, http.StatusOK)
+	if len(out["items"].([]any)) != 2 {
+		t.Fatalf("batch=%+v", out)
+	}
+	list := c.do("GET", fmt.Sprintf("/v1/raindrops/%d", cid), nil, http.StatusOK)
+	if list["count"].(float64) != 2 {
+		t.Fatalf("count=%+v", list["count"])
+	}
+	tags := c.do("GET", "/v1/tags", nil, http.StatusOK)
+	if len(tags["items"].([]any)) != 2 {
+		t.Fatalf("tags=%+v", tags)
+	}
+}
+
 func TestIntegrationHTTPSharingPublic(t *testing.T) {
 	ts, st := integrationServer(t)
 	hash, _ := auth.HashPassword("password123")
@@ -212,6 +239,18 @@ func TestIntegrationHTTPSignupLogin(t *testing.T) {
 	}, http.StatusOK)
 	if len(updated["user"].(map[string]any)["groups"].([]any)) != 1 {
 		t.Fatalf("groups update failed: %+v", updated)
+	}
+	roots := c.do("GET", "/v1/collections", nil, http.StatusOK)
+	if len(roots["items"].([]any)) != 1 {
+		t.Fatalf("roots=%+v", roots)
+	}
+	all := c.do("GET", "/v1/collections/all", nil, http.StatusOK)
+	if len(all["items"].([]any)) != 1 || all["items"].([]any)[0].(map[string]any)["access"].(map[string]any)["root"] != true {
+		t.Fatalf("all=%+v", all)
+	}
+	children := c.do("GET", "/v1/collections/childrens", nil, http.StatusOK)
+	if len(children["items"].([]any)) != 0 {
+		t.Fatalf("children=%+v", children)
 	}
 	res, err := http.Get(ts.URL + "/p/newuser/public")
 	if err != nil {
@@ -583,7 +622,7 @@ func TestIntegrationHTTPUploads(t *testing.T) {
 	}
 
 	avatar := c.upload("/v1/user/avatar", "avatar", "avatar.png", png, nil)
-	avatarURL, _ := avatar["item"].(string)
+	avatarURL, _ := avatar["user"].(map[string]any)["avatar"].(string)
 	u, _ := url.Parse(avatarURL)
 	res, err = http.Get(ts.URL + u.Path)
 	if err != nil {

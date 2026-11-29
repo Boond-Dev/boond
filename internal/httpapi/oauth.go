@@ -211,7 +211,7 @@ func (s *Server) uploadOAuthIcon(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := pathParam(r, "id")
-	icon, err := s.saveImage(w, r, u.ID, "oauth-icons", id, "icon")
+	icon, err := s.saveImage(w, r, u.ID, "oauth-icons", id, "icon", 20<<20)
 	if err != nil {
 		writeUploadImageError(w, err)
 		return

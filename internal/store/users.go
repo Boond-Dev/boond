@@ -277,14 +277,7 @@ func (s *Store) ReplaceGroups(ctx context.Context, userID int64, groups []domain
 		return domain.Validation("groups", "too many groups")
 	}
 	seen := map[string]bool{}
-	accessible, _, _, err := s.accessibleCollectionIDs(ctx, userID)
-	if err != nil {
-		return err
-	}
-	allowed := map[int64]bool{}
-	for _, id := range accessible {
-		allowed[id] = true
-	}
+	usedCollections := map[int64]bool{}
 	for i, g := range groups {
 		if g.ID == "" {
 			g.ID = fmt.Sprintf("g%d", i+1)
@@ -303,9 +296,17 @@ func (s *Store) ReplaceGroups(ctx context.Context, userID int64, groups []domain
 			return domain.Validation("groups", "too many collections")
 		}
 		for _, id := range g.Collections {
-			if id > 0 && !allowed[id] {
-				return domain.Validation("groups", "collection is not accessible")
+			if id <= 0 {
+				continue
 			}
+			if usedCollections[id] {
+				return domain.Validation("groups", "collection appears in more than one group")
+			}
+			c, err := s.GetCollection(ctx, userID, id)
+			if err != nil || !c.Access.Root {
+				return domain.Validation("groups", "collection is not an accessible root")
+			}
+			usedCollections[id] = true
 		}
 	}
 	return s.InTx(ctx, func(tx pgx.Tx) error {

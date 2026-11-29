@@ -197,6 +197,7 @@ func (s *Server) collectionRoutes(r chi.Router) {
 }
 
 func (s *Server) raindropsRoutes(r chi.Router) {
+	r.Post("/", s.createRaindrops)
 	r.Get("/links", s.raindropsLinks)
 	r.Get("/recent/search", s.recentSearches)
 	r.Delete("/recent/search", s.clearRecentSearches)

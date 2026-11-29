@@ -34,6 +34,17 @@ specification effort. Update it before each commit. Newest entries go at the top
 
 ## Log
 
+### 2026-11-29 — Batch create and root-group semantics
+
+- Added `POST /raindrops` batch create (1–1000, input order, per-item validation via
+  the single-create path) and integration coverage.
+- Enforced group payload rules: root-accessible collections only, each root in at
+  most one group; empty group collections serialize as `[]`.
+- Fixed `PUT /user/avatar` to return the full user and separated avatar (10 MB) from
+  cover (20 MB) limits.
+- Added collection root/list/children assertions to the signup flow.
+- Added `POST /raindrops` to the route table so imports can create chunks.
+
 ### 2026-11-29 — Core auth and collection hardening
 
 - Added self-host email auto-confirm, signup email-required error code, password bounds,

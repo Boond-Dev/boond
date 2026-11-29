@@ -15,8 +15,6 @@ import (
 	"github.com/driftywinds/boond/internal/platform"
 )
 
-const maxImageBytes = 20 << 20
-
 func (s *Server) uploadFile(w http.ResponseWriter, r *http.Request) {
 	u, ok := s.requireUser(w, r)
 	if !ok {
@@ -125,7 +123,7 @@ func (s *Server) uploadRaindropCover(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	url, err := s.saveImage(w, r, u.ID, "covers/raindrop", fmt.Sprint(id), "cover")
+	url, err := s.saveImage(w, r, u.ID, "covers/raindrop", fmt.Sprint(id), "cover", 20<<20)
 	if err != nil {
 		writeUploadImageError(w, err)
 		return
@@ -148,7 +146,7 @@ func (s *Server) uploadCollectionCover(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	url, err := s.saveImage(w, r, u.ID, "covers/collection", fmt.Sprint(id), "cover")
+	url, err := s.saveImage(w, r, u.ID, "covers/collection", fmt.Sprint(id), "cover", 20<<20)
 	if err != nil {
 		writeUploadImageError(w, err)
 		return
@@ -166,7 +164,7 @@ func (s *Server) uploadAvatar(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	url, err := s.saveImage(w, r, u.ID, "avatars", fmt.Sprint(u.ID), "avatar")
+	url, err := s.saveImage(w, r, u.ID, "avatars", fmt.Sprint(u.ID), "avatar", 10<<20)
 	if err != nil {
 		writeUploadImageError(w, err)
 		return
@@ -176,14 +174,18 @@ func (s *Server) uploadAvatar(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"result": true, "item": url})
+	fresh, _ := s.store.GetUserByID(r.Context(), u.ID)
+	if fresh == nil {
+		fresh = u
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"result": true, "user": fresh})
 }
 
-func (s *Server) saveImage(w http.ResponseWriter, r *http.Request, userID int64, prefix, id, field string) (string, error) {
+func (s *Server) saveImage(w http.ResponseWriter, r *http.Request, userID int64, prefix, id, field string, max int64) (string, error) {
 	if s.blobs == nil {
 		return "", errors.New("storage is not configured")
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, maxImageBytes+(1<<20))
+	r.Body = http.MaxBytesReader(w, r.Body, max+(1<<20))
 	if err := r.ParseMultipartForm(8 << 20); err != nil {
 		return "", errImageTooLarge
 	}
@@ -193,7 +195,7 @@ func (s *Server) saveImage(w http.ResponseWriter, r *http.Request, userID int64,
 		return "", errNoImage
 	}
 	defer fh.Close()
-	if header.Size > maxImageBytes {
+	if header.Size > max {
 		return "", errImageTooLarge
 	}
 	head := make([]byte, 512)
@@ -208,7 +210,7 @@ func (s *Server) saveImage(w http.ResponseWriter, r *http.Request, userID int64,
 		return "", errImageInvalid
 	}
 	key := fmt.Sprintf("%s/%d/%s/%s%s", prefix, userID, id, platform.RandomToken(8), ext)
-	if _, err := s.blobs.Put(key, fh, maxImageBytes); err != nil {
+	if _, err := s.blobs.Put(key, fh, max); err != nil {
 		return "", errImageInvalid
 	}
 	return strings.TrimRight(s.cfg.MediaURL.String(), "/") + "/" + key, nil
