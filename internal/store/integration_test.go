@@ -98,6 +98,9 @@ func TestIntegrationCoreFlow(t *testing.T) {
 	if count != 1 || len(list) != 1 {
 		t.Fatalf("list count=%d len=%d", count, len(list))
 	}
+	if _, n, err := st.ListRaindrops(ctx, u.ID, c.ID, "Example", "score", 0, 50, false); err != nil || n != 1 {
+		t.Fatalf("score search count=%d err=%v", n, err)
+	}
 	for query, want := range map[string]int{"#Read": 1, "#missing": 0, "type:link": 1, "-Example": 0, "important:true": 0} {
 		_, n, err := st.ListRaindrops(ctx, u.ID, c.ID, query, "-created", 0, 50, false)
 		if err != nil {

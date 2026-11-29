@@ -36,6 +36,14 @@ specification effort. Update it before each commit. Newest entries go at the top
 
 ## Log
 
+### 2026-11-29 — Full-text search ranking
+
+- Added a generated `search_vector` column (title A, excerpt B, note C, link D) with a
+  GIN index.
+- `sort=score` now orders by `ts_rank` for searched lists, with the existing filters
+  still applied.
+- Added a score-ordered search assertion to the core integration flow.
+
 ### 2026-11-29 — Atomic batch update
 
 - Extracted raindrop mutation and SQL execution into shared helpers.

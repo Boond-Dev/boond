@@ -79,7 +79,12 @@ func (s *Store) ListRaindrops(ctx context.Context, userID, collectionID int64, s
 	if err := s.DB.QueryRow(ctx, countSQL, args...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	order := orderClause(sort)
+	rankPrefix := ""
+	if search != "" && (sort == "score" || sort == "") {
+		rankArg := addArg(&args, search)
+		rankPrefix = fmt.Sprintf("ts_rank(r.search_vector, websearch_to_tsquery('simple', %s)) DESC, ", rankArg)
+	}
+	order := rankPrefix + orderClause(sort)
 	limit := addArg(&args, perpage)
 	offset := addArg(&args, page*perpage)
 	sql := `SELECT ` + raindropColumns + ` FROM raindrops r JOIN users cu ON cu.id=r.creator_id
