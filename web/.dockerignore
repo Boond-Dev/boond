@@ -1,0 +1,9 @@
+.env
+.env.*
+!.env.example
+overrides
+README.md
+compose.yml
+Caddyfile.example
+apply-overrides.ps1
+apply-overrides.sh

@@ -1,0 +1,38 @@
+# Boond web client — standalone stack.
+#
+#   cd web
+#   cp .env.example .env
+#   docker compose pull
+#   docker compose up -d
+#
+# The site is published on 127.0.0.1:${BOOND_SITE_PORT:-3000}. Point Charon/Caddy
+# at that address, or join this service to Caddy's Docker network and proxy to
+# boond-site:80 instead.
+#
+# Container startup writes /config.js from the environment below, so changing
+# BOOND_API_URL only needs a container recreate, not an image rebuild.
+
+name: boond-site
+
+services:
+  boond-site:
+    image: ghcr.io/driftywinds/boond-site:${BOOND_SITE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      BOOND_API_URL: ${BOOND_API_URL:?set BOOND_API_URL in web/.env}
+      BOOND_APP_URL: ${BOOND_APP_URL:?set BOOND_APP_URL in web/.env}
+      BOOND_PUBLIC_PAGE_BASE: ${BOOND_PUBLIC_PAGE_BASE:?set BOOND_PUBLIC_PAGE_BASE in web/.env}
+      BOOND_APP_HOST: ${BOOND_APP_HOST:-}
+    ports:
+      # Host-loopback only by default. Remove "127.0.0.1:" if Caddy is not on
+      # the host and needs to reach the container through the host.
+      - "127.0.0.1:${BOOND_SITE_PORT:-3000}:80"
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/ >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    stop_grace_period: 10s

@@ -103,18 +103,26 @@ This is the setup for a frontend domain such as
 `https://boond-site.003274.xyz` with the API at
 `https://boond.003274.xyz`.
 
-### Build the web container
+### Build and run the web container
 
-The repository includes [`Dockerfile`](Dockerfile), [`nginx.conf`](nginx.conf), and
-the GitHub workflow [`build-web.yml`](../.github/workflows/build-web.yml).
+The repository includes [`Dockerfile`](Dockerfile), [`nginx.conf`](nginx.conf),
+[`compose.yml`](compose.yml), and the GitHub workflow
+[`build-web.yml`](../.github/workflows/build-web.yml).
 
-Build locally:
+Easiest path — use the dedicated Compose stack:
 
 ```sh
-docker build -t boond-site:dev web
+cd web
+cp .env.example .env
+# edit web/.env: set BOOND_API_URL to your API origin
+docker compose pull
+docker compose up -d
 ```
 
-Run it:
+It listens on `127.0.0.1:3000` by default; point Charon at that. The dedicated
+Compose project is named `boond-site`, so it does not conflict with the API stack.
+
+Or run the image directly:
 
 ```sh
 docker run --rm -p 3000:80 \
@@ -122,7 +130,13 @@ docker run --rm -p 3000:80 \
   -e BOOND_APP_URL=https://boond-site.003274.xyz \
   -e BOOND_PUBLIC_PAGE_BASE=https://boond.003274.xyz \
   -e BOOND_APP_HOST=boond-site.003274.xyz \
-  boond-site:dev
+  ghcr.io/driftywinds/boond-site:latest
+```
+
+Build it locally:
+
+```sh
+docker build -t boond-site:dev web
 ```
 
 The entrypoint writes `/config.js` at container startup, so the same image can be
