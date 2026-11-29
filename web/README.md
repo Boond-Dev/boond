@@ -42,15 +42,16 @@ Then no API URL is needed in `config.js`.
 
 ```caddyfile
 boond.003274.xyz {
-    root * /home/ubuntu/boond/web/build
-
     @boond path /v1/* /rest/v1/* /media/* /p/* /healthz /readyz /robots.txt /sitemap.xml
     handle @boond {
         reverse_proxy 127.0.0.1:4000
     }
 
-    try_files {path} /index.html
-    file_server
+    handle {
+        root * /home/ubuntu/boond/web/build
+        try_files {path} /index.html
+        file_server
+    }
 }
 ```
 
