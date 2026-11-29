@@ -108,12 +108,13 @@ Database migrations are embedded in the binary and applied by `serve` unless
 - Email signup/login/logout, Argon2id passwords, cookie sessions, bearer-token lookup.
 - `GET/PUT /user`, stats, subscription stub, account deletion, public user lookup.
 - Nested collection CRUD, roots/all/children, bulk expand/view/sort, clean, lastAction.
-- Raindrop CRUD, list/paging/sort/basic search, batch update/delete, trash/restore,
-  link list, duplicates lookup, preview, tags, filters.
+- Raindrop CRUD, list/paging/sort/search, atomic batch create/update/delete,
+  trash/restore, link list, duplicates lookup, preview, tags, filters.
+- Weighted PostgreSQL full-text ranking for `sort=score`.
 - Sharing: collaborators, reusable/per-email invitations, role changes, leave/remove,
   token acceptance, access levels.
 - Public pages: descendant inheritance, HTML with canonical/OG metadata, embed mode,
-  RSS, JSON mode, public-only projection.
+  RSS, JSON mode, public-only projection, and a public sitemap.
 - Uploads: files, raindrop/collection covers, avatars, local blob storage, MIME
   checks, quotas, and authenticated file downloads.
 - OAuth: client CRUD/secret rotation, test tokens, authorization codes with PKCE,
