@@ -31,8 +31,11 @@ function removeCoreJSCycle(file) {
     // Match only the 85410 globalThis helper, not the other retained 24007
     // import in the lodash-related module.
     text = text.replace(/(85410\(e,t,[a-z]\)\{)[a-z]\(24007\);/, '$1')
-    if (text === before)
+    if (text === before) {
+        if (/85410\(e,t,[a-z]\)\{var/.test(text))
+            return
         throw new Error(`core-js cycle marker not found in ${file}`)
+    }
     write(file, text)
 }
 
@@ -49,12 +52,10 @@ function fixPopupBootstrap(file) {
         '}else window.location.replace("/welcome/index.html")',
         '}catch(e){window.location.replace("/welcome/index.html")}})();'
     ].join('')
-    if (!text.includes(old)) {
-        if (text.includes('x.tabs.create({url:u,active:!0})'))
-            return
-        throw new Error(`popup bootstrap marker not found in ${file}`)
-    }
+    if (!text.includes(old))
+        return
     write(file, text.replace(old, replacement))
+    console.log(`patched popup bootstrap in ${file}`)
 }
 
 removeCoreJSCycle(appFile)

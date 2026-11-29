@@ -270,8 +270,12 @@ func TestIntegrationHTTPSignupLogin(t *testing.T) {
 	}
 	cid := int64(created["item"].(map[string]any)["_id"].(float64))
 	updated := c.do("PUT", "/v1/user", map[string]any{
+		"config": map[string]any{"browser_extension_mode": "mini_app"},
 		"groups": []map[string]any{{"_id": "g1", "title": "My Collections", "hidden": false, "sort": 0, "collections": []int64{cid}}},
 	}, http.StatusOK)
+	if updated["user"].(map[string]any)["config"].(map[string]any)["browser_extension_mode"] != "mini_app" {
+		t.Fatalf("config update failed: %+v", updated)
+	}
 	if len(updated["user"].(map[string]any)["groups"].([]any)) != 1 {
 		t.Fatalf("groups update failed: %+v", updated)
 	}

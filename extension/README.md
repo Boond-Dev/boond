@@ -38,6 +38,14 @@ They refuse to package when `welcome/index.html`, `_locales/en/messages.json`, o
 the manifest is missing. The Firefox script also requires the data-collection
 declaration.
 
+## Mini app vs clipper
+
+The mode is stored in `localStorage.boond_extension_mode` as soon as it is selected,
+and also saved to the server as `config.browser_extension_mode`. The local value is
+used while the server user config is loading, so reopening the popup does not fall
+back to the persisted clipper mode. Selecting “Clipper” stores `clipper` in the same
+place.
+
 ## Required server settings
 
 Extensions have a generated origin such as:
