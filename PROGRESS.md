@@ -36,6 +36,18 @@ specification effort. Update it before each commit. Newest entries go at the top
 
 ## Log
 
+### 2026-11-29 — Collection icon catalog
+
+- Vendored the manifests and WOFF2 fonts from the Trilium Color Icon Packs release
+  `2026.11.20-20` under `internal/icons`.
+- `GET /v1/collections/covers/{query}` now searches the manifests server-side and
+  returns grouped icon metadata; empty queries return no results.
+- `GET /v1/icons/font/{pack}` serves the selected pack's font lazily. The picker
+  renders glyphs, and selecting one rasterizes it to a PNG data URL before saving the
+  collection cover.
+- The web and extension bundles include the patched picker. No 11,000-image request is
+  made; manifests are searched and only matching pack fonts are loaded.
+
 ### 2026-11-29 — Account purge and browser extensions
 
 - Added a 24-hour soft-delete purge worker. It clears non-cascading share/invite

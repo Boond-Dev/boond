@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/driftywinds/boond/internal/domain"
+	"github.com/driftywinds/boond/internal/icons"
 )
 
 func (s *Server) listCollections(w http.ResponseWriter, r *http.Request) {
@@ -257,7 +258,30 @@ func (s *Server) emptyTrash(r *http.Request, userID int64) error {
 }
 
 func (s *Server) covers(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"result": true, "items": []any{}})
+	query := r.URL.Query().Get("q")
+	if query == "" {
+		query = pathParam(r, "text")
+	}
+	items, err := icons.Search(query, 60)
+	if err != nil {
+		s.fail(w, r, domain.Internal(err))
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"result": true, "items": items})
+}
+
+func (s *Server) iconFont(w http.ResponseWriter, r *http.Request) {
+	// Fonts are public assets; FontFace/CSS fetches do not reliably carry
+	// cross-origin credentials.
+	pack := pathParam(r, "pack")
+	data, ok := icons.Font(pack)
+	if !ok {
+		s.fail(w, r, domain.NotFound("icon font not found"))
+		return
+	}
+	w.Header().Set("Content-Type", "font/woff2")
+	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	_, _ = w.Write(data)
 }
 
 func parseCollectionInput(r *http.Request) (domain.CollectionInput, error) {

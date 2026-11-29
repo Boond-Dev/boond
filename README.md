@@ -137,6 +137,8 @@ Database migrations are embedded in the binary and applied by `serve` unless
   refresh/password grants, connection listing, and bearer access tokens.
 - Web client: prebuilt upstream UI with connection-only overrides; same-origin Caddy
   deployment and runtime `/config.js` for a custom API origin. See [`web/README.md`](web/README.md).
+- Collection icon picker: server-searched catalog backed by the color icon packs;
+  manifests are indexed server-side and fonts are fetched lazily. See [`internal/icons/README.md`](internal/icons/README.md).
 - Import/export: Netscape/CSV/JSON/TXT/ENEX/ZIP import previews, HTML/CSV/TXT/ZIP
   exports, and background-style HTML/CSV backups with downloads.
 - Auth extras: TOTP 2FA with recovery codes, single-use desktop JWT handoff, password
