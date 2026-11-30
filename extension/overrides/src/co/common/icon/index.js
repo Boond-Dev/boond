@@ -37,7 +37,15 @@ export class IconWrap extends React.PureComponent {
 }
 
 export function Avatar({ src, className='', ...etc }) {
-	if (!src)
+	const [attempt, setAttempt] = React.useState(0)
+	const [failed, setFailed] = React.useState(false)
+
+	React.useEffect(()=>{
+		setAttempt(0)
+		setFailed(false)
+	}, [src])
+
+	if (!src || failed)
 		return (
 			<Icon 
 				{...etc}
@@ -45,13 +53,29 @@ export function Avatar({ src, className='', ...etc }) {
 				name='user' />
 		)
 
+	let imgSrc = src
+	if (attempt) {
+		try {
+			const u = new URL(src, window.location.href)
+			u.searchParams.set('_boond_retry', String(attempt))
+			imgSrc = u.toString()
+		} catch (e) {}
+	}
+
 	return (
 		<IconWrap 
 			{...etc}
 			className={s.avatar + ' ' + className}>
 			<img 
-				src={src}
+				key={imgSrc}
+				src={imgSrc}
 				crossOrigin='anonymous'
+				onError={()=>{
+					if (attempt < 2)
+						setAttempt(attempt + 1)
+					else
+						setFailed(true)
+				}}
 				alt=' ' />
 		</IconWrap>
 	);
