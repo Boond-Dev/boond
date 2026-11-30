@@ -50,6 +50,14 @@ Explicitly deferred/out of scope:
 
 ## Log
 
+### 2026-11-30 — Repository move and Android scaffold
+
+- Moved the server/web/extensions repository to `Boond-Dev/server` and updated the
+  Go module/import path to `github.com/boond-dev/server`.
+- Created `Boond-Dev/android` from `raindropio/android`, with a server-URL first-run
+  flow, Settings → Server, Boond branding/icons, dynamic API endpoints, and a signed
+  pre-release workflow using tag-derived versions.
+
 ### 2026-11-30 — Admin console, v0.12.0, backups and import copy
 
 - Bundled the `/admin` console into the API server: user management, persisted
@@ -369,7 +377,8 @@ Explicitly deferred/out of scope:
 
 ### 2026-11-29 — Remote
 
-- Created the private GitHub repository `driftywinds/boond` and set `origin`.
+- Created the original GitHub repository and set `origin`; it later moved to
+  `Boond-Dev/server`.
 
 ### 2026-11-29 — Specification draft
 
