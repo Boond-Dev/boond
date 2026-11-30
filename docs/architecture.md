@@ -5,6 +5,13 @@ Raindrop.io clients, separates evidence from inference, and defines the architec
 Boond should build instead. It is not a claim that Raindrop.io uses these exact
 services. It is a behavioural reconstruction: what the clients force the backend to do.
 
+> **Implementation status (2026-11-30):** the server, web client, extensions, admin
+> console, lossless backups, automatic/S3 backups, duplicate detection, SMTP, favicon,
+> and render proxy are implemented. Reminder push/email, broken-link scanning,
+> rendered-content search, social sign-in, and Dropbox/GDrive/OneDrive OAuth backups
+> remain deferred. This chapter describes the target architecture, not every current
+> implementation detail.
+
 ## 1. Evidence base
 
 | Observation | Evidence | What it proves |

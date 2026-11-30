@@ -6,38 +6,37 @@ specification effort. Update it before each commit. Newest entries go at the top
 
 ## Now
 
-- Core server and collaboration slice are implemented and passing embedded-Postgres
-  integration tests: config, schema, cookie auth, users, collections, raindrops,
-  tags, filters, basic search, sharing roles/invites, public pages, and RSS.
-- Focus is core parity: collection nesting/order, shared tags, member permissions,
-  batch operations, and normal session auth. OAuth/TFA/import/export/backups are
-  implemented but secondary.
+- Core server, admin console, and collaboration slice are implemented and passing
+  embedded-Postgres integration tests: config, schema, cookie auth, users, collections,
+  raindrops, tags, filters, keyword search, sharing, public pages, RSS, imports/exports,
+  lossless backups, OAuth/TFA, SMTP, automatic/S3 backups, and duplicate detection.
+- Bundled admin console at `/admin`: users, persisted environment overrides, backup
+  management, and `pg_dump`.
+- Web client, Chrome/Firefox extensions, and the `/admin` UI use the Boond dark theme;
+  extension versions use `vUpstream-bOurversion` (`6.8.6-b0.11`).
+- Focus is client conformance and the remaining external-provider integrations.
 
 ## Next
 
-Agreed implementation scope:
-
-- automatic backups, retention, and delivery notifications
-- cloud backup destinations: Dropbox, Google Drive, OneDrive, and S3-compatible
-  object storage (MinIO, R2, B2, Wasabi, etc.)
-- duplicate detection and the duplicate filter/count
-- screenshots, local render, and favicon endpoints
-- real email delivery for verification, password recovery, and backup readiness
+- Dropbox / Google Drive / OneDrive backup destinations (OAuth apps are not configured).
+- S3-compatible storage is implemented; add per-user destination credentials only if
+  needed.
+- Social sign-in (Google/Apple) remains a roadmap item, not a current priority.
+- Desktop and Android client patches and an end-to-end conformance run.
+- Resolve the remaining protocol unknowns with a disposable live-account probe.
+- Optional screenshot renderer (`BOOND_RENDER_URL`); no headless Chromium is bundled.
 
 Explicitly deferred/out of scope:
 
 - reminder push/email delivery
 - browser-rendered full-text/content search
 - broken-link scanning
-- social sign-in / OAuth provider work (planned roadmap, not current priority)
-
-Also remaining before a complete client-conformance run:
-
-- resolve the remaining protocol unknowns with a disposable live-account probe
-- run the official web, extension, desktop, and Android clients against the server
 
 ## Done
 
+- 2026-11-30: Bundled `/admin`, automatic/S3 backups, duplicate detection, SMTP,
+  favicon/render, lossless backups, admin `pg_dump`, and `v0.12.0`.
+- 2026-11-30: Published `v0.11.0` extensions with `6.8.6-b0.11` versioning.
 - 2026-11-29: Implemented `cmd/boond` (`serve`, `migrate`, `version`) and the first
   PostgreSQL-backed API slice with integration tests.
 - 2026-11-29: Initialized the repository on branch `main`.
@@ -50,6 +49,20 @@ Also remaining before a complete client-conformance run:
   Pro-feature policy, client compatibility, and open questions.
 
 ## Log
+
+### 2026-11-30 — Admin console, v0.12.0, backups and import copy
+
+- Bundled the `/admin` console into the API server: user management, persisted
+  environment overrides, local/S3 backup management, and `pg_dump`.
+- Added the default `admin` bootstrap account, generated-password logging, admin
+  flag/migration, and non-admin-session redirect to the admin login.
+- Added automatic backups, retention pruning, and an S3-compatible (SigV4) uploader;
+  S3 is the first implemented cloud destination.
+- Added duplicate detection/backfill, SMTP delivery, favicon/render endpoints, and
+  the lossless `boond.backup.v1` manifest.
+- Added default hover buttons and the corrected import-processing banner.
+- Published the `v0.11.0` extension release using `6.8.6-b0.11`; tagged `v0.12.0`
+  for the admin/backup image build.
 
 ### 2026-11-30 — Backups, email, duplicates, media metadata, S3
 

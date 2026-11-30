@@ -80,7 +80,7 @@ the Go binary. The full contract and reconstructed architecture live under
 
 ## Releases
 
-The latest release is [`v0.11.0`](https://github.com/driftywinds/boond/releases/tag/v0.11.0).
+The latest extension release is [`v0.11.0`](https://github.com/driftywinds/boond/releases/tag/v0.11.0). The server/admin image is tagged [`v0.12.0`](https://github.com/driftywinds/boond/tree/v0.12.0).
 It includes the self-hosted server, web client, Firefox extension ZIP, and Chrome
 extension ZIP. Chrome is not published to the Chrome Web Store; use the ZIP from the
 release (load unpacked or repackage for your own distribution).
@@ -137,7 +137,8 @@ Database migrations are embedded in the binary and applied by `serve` unless
 - Nested collection CRUD, roots/all/children, bulk expand/view/sort, clean, lastAction.
 - Raindrop CRUD, list/paging/sort/search, atomic batch create/update/delete,
   trash/restore, link list, duplicates lookup, preview, tags, filters.
-- Weighted PostgreSQL full-text ranking for `sort=score`.
+- Keyword search with filter operators; `search_vector`/relevance ranking and
+  rendered-content search are deferred.
 - Sharing: collaborators, reusable/per-email invitations, role changes, leave/remove,
   token acceptance, access levels.
 - Public pages: descendant inheritance, HTML with canonical/OG metadata, embed mode,
@@ -150,10 +151,14 @@ Database migrations are embedded in the binary and applied by `serve` unless
   deployment and runtime `/config.js` for a custom API origin. See [`web/README.md`](web/README.md).
 - Collection icon picker: server-searched catalog backed by the color icon packs;
   manifests are indexed server-side and fonts are fetched lazily. See [`internal/icons/README.md`](internal/icons/README.md).
-- Import/export: Netscape/CSV/JSON/TXT/ENEX/ZIP import previews, HTML/CSV/TXT/ZIP
-  exports, and background-style HTML/CSV backups with downloads.
+- Import/export: Netscape/CSV/JSON/TXT/ENEX/ZIP import previews, nested
+  HTML/CSV/TXT/ZIP exports, and lossless ZIP backups with `backup.json`.
 - Auth extras: TOTP 2FA with recovery codes, single-use desktop JWT handoff, password
-  reset and email-confirmation token flows.
+  reset and email-confirmation token flows, and SMTP delivery.
+- Admin console at `/admin`: user management, environment overrides, backup
+  management, and PostgreSQL dumps.
+- Automatic backups with retention, S3-compatible upload, duplicate detection,
+  favicon/render endpoints, and the default admin account.
 - Highlights: global/scoped listing and TXT/CSV export; recent searches; collection
   merge.
 - Soft-deleted accounts are purged after 24 hours by a background worker.
@@ -177,8 +182,11 @@ without `BOOND_RENDER_URL`. See [`PROGRESS.md`](PROGRESS.md).
 ## Status
 
 **Specification: complete draft. Server: core API, auth, collections, raindrops, tags,
-filters, search, sharing/public pages, uploads, OAuth, imports/exports, backups,
-archives, and reminders are implemented and integration-tested against PostgreSQL.**
+filters, keyword search, sharing/public pages, uploads, OAuth, imports/exports,
+lossless backups, duplicate detection, SMTP, and the bundled admin console are
+implemented and integration-tested against PostgreSQL.**
 The web client is available as a separately deployed static bundle in [`web/`](web/).
-Social sign-in remains unconfigured (`501`) until provider credentials are supplied.
+Automatic/S3 backups, favicon, and an optional renderer are implemented. Reminder
+delivery, broken-link checks, rendered-content search, and social sign-in remain
+deferred; Dropbox/GDrive/OneDrive destinations are still pending.
 See [`PROGRESS.md`](PROGRESS.md) for the running log.

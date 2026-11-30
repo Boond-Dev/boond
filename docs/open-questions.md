@@ -33,7 +33,7 @@ Status values: **decided**, **provisional**, **blocked**, **investigate**.
 | 16 | Are public descendants included automatically? | Privacy | default `inherit`: all descendants of a public parent are public; optional `BOOND_PUBLIC_DESCENDANTS=explicit` | Product docs say nested included. This matches the product; strict mode is an operator opt-in. | decided |
 | 17 | Are notes/excerpts shown on public pages? | Privacy | excerpt yes; notes no by default | Product docs show tags; notes are private by default. Add config. | decided |
 | 18 | Does `GET /backups` include status/size? | UI display | yes as additive fields | Client ignores extras. | decided |
-| 19 | Does backup download support ZIP? | User expectation | HTML/CSV required; ZIP optional | Product docs mention ZIP only for uploaded files, not backups. | provisional |
+| 19 | Does backup download support ZIP? | User expectation | yes; ZIP contains HTML/CSV/full JSON manifest | Implemented lossless backup format | decided |
 | 20 | Does `GET /backup` return plain text or JSON? | Client parsing | plain text by default; JSON if `Accept: application/json` | Docs say prose; client ignores body. | decided |
 | 21 | Does `DELETE /collections` cascade descendants? | Orphan prevention | cascade; also accept explicit IDs | Docs say nested ignored; cascading is safer. | provisional |
 | 22 | Do tag mutations accept `{tag,replace}`? | Client compatibility | yes, plus `{tags:[…],replace}` | Client uses singular (`app:.../tags/single.js#L21`). | decided |
@@ -56,7 +56,7 @@ Status values: **decided**, **provisional**, **blocked**, **investigate**.
 | 34 | Is full-text content search free or Pro? | Product policy | free in Boond | Product rule | decided |
 | 35 | Does duplicate detection use exact URL or normalized? | Counts | normalized (protocol/www/trailing slash/tracking/hash) | Help docs say exactly this | decided |
 | 36 | Are duplicates per user or global? | Shared libraries | per owner | Sharing does not merge libraries | provisional |
-| 37 | Broken-link modes and checks | False positives | basic/default/strict/off; no flag on 401/403/429 | Help docs | decided |
+| 37 | Broken-link modes and checks | False positives | deferred/out of scope; no scanner | Current product scope | deferred |
 | 38 | Does `created` filter support years/months? | UI filters | yes, half-open ranges | Help docs show `YYYY-MM` | decided |
 | 39 | Is `lang` detected? | Filter facet | optional, empty if unknown | No client hard dependency | provisional |
 
@@ -71,8 +71,8 @@ Status values: **decided**, **provisional**, **blocked**, **investigate**.
 | 44 | Are screenshots generated in-house? | Feature parity | pluggable `off/chromedp/external` | `rdl.ink/render` could be third-party | provisional |
 | 45 | Is there a separate public-page renderer? | SEO/URLs | yes in Raindrop; Boond SSR in-binary | Wildcard domain/SEO | decided |
 | 46 | Is email transactional provider required? | Verification/backups | SMTP; log in dev if absent | Self-host config | decided |
-| 47 | Is FCM/APNs push required? | Reminders | optional; email fallback | Android registers FCM | provisional |
-| 48 | Are cloud backups (Dropbox/GDrive/OneDrive) in v1? | Pro parity | no; 501 unless configured | Provider OAuth work | provisional |
+| 47 | Is FCM/APNs push required? | Reminders | no; reminder delivery deferred, due rows logged | Current product scope | deferred |
+| 48 | Are cloud backups (Dropbox/GDrive/OneDrive) in v1? | Pro parity | S3-compatible is implemented; OAuth providers are pending | Provider OAuth work | provisional |
 | 49 | Is billing entirely removed? | Product | yes; `pro=true`, no 402 | User requirement | decided |
 | 50 | Is AI entirely removed? | Scope | yes; 501 + config false | User requirement | decided |
 

@@ -271,11 +271,11 @@ SSRF, timeouts, and size limits are in [`auth-security.md`](auth-security.md#ssr
 
 ### 12.1 Trigger
 
-- `GET /backup`: enqueue a job; return the legacy plain-text message or JSON.
-- Daily scheduler: for each user whose `last_action`/`changedBookmarksDate` advanced
-  since the last backup, enqueue one. Deduplicate per user per UTC day.
-- Manual requests: 1 per 10 minutes; if a job is queued/running, return the same
-  message and do not enqueue another.
+- `GET /backup`: generate a backup; return the legacy plain-text message or JSON.
+- Automatic scheduler (opt-in with `BOOND_AUTO_BACKUP=true`): run at
+  `BOOND_BACKUP_INTERVAL`, retain `BOOND_BACKUP_RETENTION` per user.
+- Manual requests: 1 per 10 minutes; if a recent ready backup exists, return the same
+  message and do not generate another.
 
 ### 12.2 Snapshot
 
@@ -288,23 +288,27 @@ SSRF, timeouts, and size limits are in [`auth-security.md`](auth-security.md#ssr
 - Include public/sharing metadata? No collaborator emails/tokens; include collection
   `public` and `parent` to reconstruct structure. Do not include shares (privacy).
 - Include highlights and notes.
-- Format: `backup.html` (Netscape with folders) and `backup.csv` (all fields). Both
-  generated from the same snapshot; store in object storage.
-- Optional ZIP: include HTML + CSV + `files.json` manifest (not bytes).
+- Format: `backup.html` (nested Netscape folders), `backup.csv`, and `backup.zip`
+  containing HTML + CSV + `backup.json` (`boond.backup.v1`).
+- `backup.json` includes account/config, collection IDs/parents, all raindrop fields,
+  tags, highlights, cover/media/file metadata, timestamps, schema version, and a
+  SHA-256 checksum. Importing the ZIP prefers it over HTML/CSV.
+- S3-compatible uploads are keyed by `<prefix>/<userId>/<backupId>/backup.zip`.
+- Uploaded file bytes are excluded; file metadata is included.
 
 ### 12.3 Status and retention
 
-`backups.status`: `queued` → `running` → `ready` | `failed`. On success, email the
-user a link to the backups page (not the artifact directly; auth required). Retain the
-30 newest `ready` backups; older rows/artifacts are deleted by a daily job. Failed
-backups retry up to 3 times with backoff, then mark failed and notify.
+`backups.status`: `queued` → `ready` | `failed`. On success, SMTP sends the user a
+link to the backups page when configured. Automatic sweeps retain the newest
+`BOOND_BACKUP_RETENTION` rows and delete older local/S3 artifacts. Failed automatic
+backups are retried on the next sweep.
 
 ### 12.4 Download
 
 `GET /backup/{id}.{format}`:
 
 - Owner only; 404 otherwise.
-- `format` ∈ `html`, `csv` (and `zip` optional).
+- `format` ∈ `html`, `csv`, `zip`; ZIP falls back to S3 when the local copy is absent.
 - Stream from object storage; `Content-Disposition: attachment`.
 - Set `Cache-Control: private, no-store`.
 - Do not expose a permanent public URL.

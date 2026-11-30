@@ -1044,6 +1044,29 @@ HTTP 501. No outbound calls, no data collection.
 
 ---
 
+## 14. Admin console
+
+The admin console is bundled at `/admin` and uses the normal session cookie with
+`users.is_admin = true`. It is not part of the public Raindrop API contract.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/admin` | Admin HTML (login page when unauthenticated/non-admin) |
+| POST | `/admin/login` | Admin form login |
+| GET | `/admin/api/users` | List users |
+| POST | `/admin/api/users` | Create user |
+| PUT | `/admin/api/users/{id}` | Edit user/password/admin flag |
+| DELETE | `/admin/api/users/{id}` | Soft-delete user |
+| GET/PUT | `/admin/api/settings` | Read/save persisted env overrides |
+| GET | `/admin/api/backups` | List backups |
+| GET | `/admin/api/backups/{id}/download` | Download ZIP |
+| DELETE | `/admin/api/backups/{id}` | Delete local/S3 backup |
+| GET | `/admin/api/dump` | Stream a `pg_dump` SQL archive |
+
+Non-admin sessions are redirected to `/admin/login`; admin APIs return 401.
+
+---
+
 ## 13. Status code matrix for client CRUD
 
 | Operation | 200 | 400 | 401 | 403 | 404 | 409 | 413 | 422 |

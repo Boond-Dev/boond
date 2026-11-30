@@ -1,5 +1,18 @@
 # Authentication and security
 
+## 0. Admin console
+
+`/admin` uses the same cookie session as the app but requires `users.is_admin = true`.
+Admin login replaces a normal user session with an admin session. A non-admin session
+is redirected to `/admin/login?error=notadmin`; admin APIs return 401. TFA-enabled
+admins must complete the normal app login first. The default admin is created at
+startup; if `BOOND_ADMIN_PASSWORD` is empty, a generated password is written once to
+the startup log.
+
+Environment values saved from the admin panel are stored in `settings` and applied on
+the next startup. Database URL, JWT secret, and admin password are deliberately not
+editable there.
+
 This chapter expands SPEC §§5 and 14. It is normative. Security controls are not
 optional for a public deployment, even a single-user one.
 

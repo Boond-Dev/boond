@@ -1,7 +1,13 @@
 # Boond test and conformance plan
 
 **Status:** draft for implementation review. Normative for test authoring; contains no
-production code. `[assumption]` marks a dependency not stated in the spec — an assumption is
+production code.
+
+**Implemented coverage (2026-11-30):** unit tests cover lossless HTML/manifest/zip
+round-trips, S3 SigV4 uploads, mail formatting, and admin login/route guards.
+Embedded-Postgres integration tests cover import/export backups, duplicate detection
+and filters, admin login/APIs, extension origins, and the existing auth/CRUD/sharing
+flow. Load/security/restore-drill suites remain future work. `[assumption]` marks a dependency not stated in the spec — an assumption is
 a bug in this plan until the owning chapter confirms it.
 ## 1. Assumptions
 | # | Assumption | If wrong |

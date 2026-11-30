@@ -97,6 +97,26 @@ CREATE INDEX users_registered_idx ON users (registered_at DESC);
 - `last_action` is bumped with `nextval('last_action_seq')` in the same transaction as
   any user-visible mutation.
 
+### 3.1a Admin and settings
+
+Migration `0010_admin.sql` adds:
+
+```sql
+ALTER TABLE users ADD COLUMN is_admin BOOLEAN NOT NULL DEFAULT FALSE;
+
+CREATE TABLE settings (
+    key        TEXT PRIMARY KEY,
+    value      TEXT NOT NULL DEFAULT '',
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+```
+
+- `is_admin` gates `/admin`; it is not exposed as a public user field beyond
+  `admin` in the admin API.
+- `settings` stores admin-panel environment overrides. They are copied into the
+  process environment before `config.Load` on the next startup. Database URL, JWT
+  secret, and admin password are not allowed to be overridden this way.
+
 ### 3.2 `user_groups` and `group_collections`
 
 ```sql

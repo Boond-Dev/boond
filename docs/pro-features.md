@@ -25,11 +25,11 @@ maps each feature to its server behaviour, client gate, and implementation work.
 | Nested collections | Free | no gate | unlimited depth | tree model | no |
 | Collaborators | Free | no gate | unlimited | shares/invites | no |
 | Highlights and annotations | Pro | `isPro` in highlights components; limits docs | unlimited, always on | highlights table/CRUD/export | no (`pro=true`) |
-| Reminders | Pro | `isPro` in reminder form | always on; email/push job | reminder columns/jobs | no |
-| Permanent copy / web archive | Pro | cache tab `isPro`; docs | always on; 70 MB/item; private | archive queue/renderer/storage | no |
-| Full-text search | Pro | `config.raindrops_search_by_score`; product docs; search works for free basics | always on, includes archive/PDF/EPUB/TXT | FTS/content extraction | no |
-| Broken-link checker | Pro | settings/filters; docs | always on; mode configurable | scanner job | no |
-| Duplicate finder | Pro | filters; docs | always on | duplicate key/job | no |
+| Reminders | Pro | `isPro` in reminder form | data/date stored; delivery is deferred and logged only | reminder columns | no |
+| Permanent copy / web archive | Pro | cache tab `isPro`; docs | HTML capture implemented; screenshots require an external renderer | archive queue/storage | no |
+| Full-text search | Pro | `config.raindrops_search_by_score`; product docs | keyword/substring search only; rendered-content/PDF search deferred | `ILIKE` filters; `search_vector` not wired | no |
+| Broken-link checker | Pro | settings/filters; docs | deferred/out of scope; fields/filters exist but no scanner | none | no |
+| Duplicate finder | Pro | filters; docs | implemented on create/update plus migration backfill | duplicate key/backfill | no |
 | Automatic daily backups | Pro | backups page `isPro`; docs | opt-in scheduler; configurable interval/retention; S3 upload | backup jobs/storage/email | no |
 | File uploads | 100 MB/month free, 10 GB Pro | upload UI; docs | 100 GB/user, 300 MB/file default | uploads/storage/quota | no |
 | Public pages | Free | share UI | always available with verified email | SSR public pages | no |
@@ -74,29 +74,24 @@ Raindrop URLs, not reimplement gating.
 - When an item is trashed, keep the archive (restore should preserve it); when
   permanently deleted, delete it.
 
-### 4.2 Full-text search
+### 4.2 Full-text search (deferred)
 
-- Index title/excerpt/note/URL/tags immediately.
-- Index archive/PDF/EPUB/TXT/YouTube transcript asynchronously when available.
-- Search content for all users, not just Pro.
-- `score` ranking and `info:`/`title:`/`note:` operators.
-- `lang:` facet if detection is enabled.
-- No AI semantic search; exact/prefix/trigram/phrase only.
+- Current search covers title/excerpt/note/URL/tags with `ILIKE` and operators.
+- Archive/PDF/EPUB/TXT/YouTube transcript indexing is deferred; it needs extraction
+  and rendered-content infrastructure outside the current scope.
+- No AI semantic search. `search_vector` exists in a migration but is not used yet.
 
-### 4.3 Broken links
+### 4.3 Broken links (deferred)
 
-- Modes: `off`, `basic`, `default`, `strict`; default `default`.
-- Scheduled scan; user can change mode in settings (stored in config).
-- UI filter `broken:true` and count.
-- Clear on URL edit and recheck.
-- Never block the app if the scanner is down.
+- Fields, filters, and counts exist, but no scanner is implemented.
+- Broken-link checking is explicitly out of scope for the current server.
 
-### 4.4 Duplicates
+### 4.4 Duplicates (implemented)
 
 - Canonical URL normalization.
 - Filter `duplicate:true`, count, only non-canonical rows.
 - Do not auto-delete; user selects.
-- Recompute after create/update/delete; nightly reconciliation.
+- Recomputed on create/update; migration `0009` backfills existing rows.
 
 ### 4.5 Highlights
 
@@ -206,7 +201,8 @@ Out of scope, and actively hidden:
   rules-based local suggestions endpoint (no AI call).
 - `/v1/ai/*`, `/v2/ai/*`, `/rest/v2/ai/*` → 501.
 - No calls to OpenAI/Anthropic/Google/embedding services.
-- No semantic search; `sort=score` uses lexical ranking only.
+- No semantic search; `sort=score` currently falls back to created-date ordering until
+  the `search_vector` ranking is wired.
 - Do not implement MCP.
 - Patch client UI: remove AI settings, Stella links, "Ask AI" menus, AI upgrade prompts.
 - The extension manifest/UI may still contain AI strings; patch later.
@@ -215,9 +211,11 @@ Out of scope, and actively hidden:
 
 1. A free account has `pro=true` immediately after signup.
 2. Cache tab shows archives; reminders are usable; highlights are editable; duplicate
-   and broken filters appear after data exists.
-3. Full-text search returns items whose content contains the query.
-4. Automatic backups run daily and are downloadable.
+   filters appear after data exists. Broken-link scanning is deferred.
+3. Keyword search returns matching titles/excerpts/notes/links/tags; rendered-content
+   full-text search is deferred.
+4. With `BOOND_AUTO_BACKUP=true`, backups run at the configured interval, are retained,
+   downloadable, and uploaded to S3 when configured.
 5. A 200 MB file uploads successfully; a 301 MB file returns 413.
 6. No billing/upgrade UI is reachable; no 402 responses.
 7. AI endpoints return 501; no outbound AI requests appear in logs/metrics.

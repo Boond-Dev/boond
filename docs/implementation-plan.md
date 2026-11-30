@@ -12,6 +12,17 @@ This chapter decides *how* Boond is built: module layout, libraries, configurati
 interfaces, HTTP plumbing, milestone order, quality gates, and risks. It contains
 interface sketches and DDL deltas only. It is not production code.
 
+## Implementation status (2026-11-30)
+
+Phases 0–6 are substantially implemented: server/config/store/HTTP, auth/TFA/OAuth,
+collections/raindrops/sharing/public pages, imports/exports, archives, SMTP, lossless
+backups, automatic/S3 backups, duplicate detection, admin console, and `pg_dump`.
+
+Deferred or partial: Dropbox/GDrive/OneDrive OAuth destinations, social sign-in,
+reminder delivery, broken-link scanning, rendered-content search, desktop/Android
+client patches, full conformance/load/security suites, and the optional screenshot
+renderer. The milestone table below remains the target plan.
+
 ## 0. Assumptions and conventions
 
 Assumptions are numbered so review comments can target them.
