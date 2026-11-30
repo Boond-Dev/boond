@@ -1,13 +1,13 @@
 {
   "icons": [
     {
-      "src": "/assets/icon_512x512.4405f9561be5bf52cd7404380217e2ab.png",
+      "src": "/assets/icon_512x512.16afc6bad1ff3fe7b887ba096c9feed9.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
     },
     {
-      "src": "/assets/icon_512x512.a500812000b256d3628a00213220da84.png",
+      "src": "/assets/icon_512x512.c79f99431d75c611c770a4c81d3e2a6f.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
