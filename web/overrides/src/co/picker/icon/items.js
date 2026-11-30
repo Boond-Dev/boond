@@ -1,7 +1,7 @@
 import s from './items.module.styl'
 import React from 'react'
 import Lazy from '~co/virtual/lazy'
-import { family, load, toDataURL } from './iconfont'
+import { family, load, toFile } from './iconfont'
 
 export default class CollectionPickerIconItems extends React.Component {
     onIconClick = async (e)=>{
@@ -9,11 +9,21 @@ export default class CollectionPickerIconItems extends React.Component {
         const el = e.currentTarget
         const pack = el.getAttribute('data-pack')
         const glyph = el.getAttribute('data-glyph')
-        const link = el.getAttribute('data-link') || (pack && glyph && await toDataURL(pack, glyph))
-        if (!link)
+        const png = el.getAttribute('data-link')
+
+        // A server-provided image URL can be saved directly. Font-pack icons
+        // are rendered to PNG first and go through the cover upload endpoint,
+        // because collection covers must be http(s) URLs.
+        if (png) {
+            await this.props.onLink(png)
+        } else if (pack && glyph) {
+            const file = await toFile(pack, glyph, el.getAttribute('title'))
+            if (!file)
+                return
+            await this.props.onFile(file)
+        } else {
             return
-        await this.props.onLink(link)
-        this.props.onClose()
+        }
     }
 
     getTemplateKey = ({ title })=>title
