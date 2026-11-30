@@ -8,15 +8,19 @@ const CollectionIcon = React.memo(({ _id, cover, active, loading })=>{
 	if (loading)
 		return <Preloader />
 
-	if (cover && cover[0])
-		return <img src={cover[0]} crossOrigin='anonymous' alt='★' />
+	if (cover && cover[0]) {
+		// Icons8 covers are served by the API on a different origin. The web
+		// app runs with COEP, so the image must opt into a CORS request.
+		const iconCover = /\/icons\/cover\//.test(cover[0])
+		return <img src={cover[0]} crossOrigin={iconCover ? 'anonymous' : undefined} alt='★' />
+	}
 
 	var name = '', prefix = (active ? '_active' : '')
 	
 	switch(_id){
 		case 0: name = 'cloud'+prefix; break;
 		case -1: name = 'inbox'+prefix; break;
-		case -99: name = 'trash'+prefix; break;
+		case -99: name = 'trash'+prefix; break
 		case -100: case -101: name = 'add'+prefix; break;
 		default: name = 'default_collection'+prefix; break;
 	}

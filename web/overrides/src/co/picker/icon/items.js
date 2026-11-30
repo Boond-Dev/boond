@@ -48,7 +48,7 @@ export default class CollectionPickerIconItems extends React.Component {
                 data-link={png || ''} data-glyph={glyph || ''} data-pack={pack || ''}
                 onClick={this.onIconClick}>
                 {png
-                    ? <img src={png} loading='lazy' alt='' />
+                    ? <img src={png} crossOrigin='anonymous' loading='lazy' alt='' />
                     : <span className={s.glyph} style={{ fontFamily: `"${family(pack)}"` }}>{glyph}</span>}
             </a>
         )

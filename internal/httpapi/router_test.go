@@ -106,11 +106,13 @@ func TestExtensionOriginsAllowed(t *testing.T) {
 
 func TestCoversArePublic(t *testing.T) {
 	s := testServer(t)
-	req := httptest.NewRequest(http.MethodGet, "/v1/collections/covers", nil)
-	rec := httptest.NewRecorder()
-	s.Handler().ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	for _, path := range []string{"/v1/collections/covers", "/v1/collections/covers/"} {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		rec := httptest.NewRecorder()
+		s.Handler().ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Icons8 Flat Color") {
+			t.Fatalf("%s: status=%d body=%s", path, rec.Code, rec.Body.String())
+		}
 	}
 }
 

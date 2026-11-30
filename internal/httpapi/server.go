@@ -229,6 +229,7 @@ func (s *Server) collectionsRoutes(r chi.Router) {
 	r.Get("/all", s.listAllCollections)
 	r.Get("/childrens", s.listChildCollections)
 	r.Get("/covers", s.covers)
+	r.Get("/covers/", s.covers)
 	r.Get("/covers/{text}", s.covers)
 	r.Put("/", s.updateCollections)
 	r.Delete("/", s.deleteCollections)

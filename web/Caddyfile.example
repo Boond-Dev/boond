@@ -15,5 +15,11 @@ boond.example.com {
 	@boondMedia path /media/*
 	header @boondMedia Cross-Origin-Resource-Policy "cross-origin"
 
+	# Icon assets are cross-origin too; keep a global CORP preset from
+	# overriding this route. The web client also sends CORS-enabled <img>
+	# requests, so it works even behind a proxy that sets same-origin.
+	@boondIcons path /v1/icons/cover/*
+	header @boondIcons Cross-Origin-Resource-Policy "cross-origin"
+
 	encode zstd gzip
 }
