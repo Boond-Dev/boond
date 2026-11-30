@@ -2,7 +2,9 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
+	"time"
 
 	"github.com/driftywinds/boond/internal/domain"
 )
@@ -28,6 +30,41 @@ func (s *Store) ExportRaindrops(ctx context.Context, userID, collectionID int64,
 		}
 	}
 	return out, nil
+}
+
+// ExportCollections returns the user's collections with IDs and parent links.
+// Unlike CollectionPaths this preserves titles containing "/" and enables a
+// nested HTML/JSON backup tree.
+func (s *Store) ExportCollections(ctx context.Context, userID int64) ([]*domain.Collection, error) {
+	rows, err := s.DB.Query(ctx, `SELECT id, parent_id, title, description, slug, public,
+		expanded, view, sort, color, cover, created_at, updated_at
+		FROM collections WHERE owner_id=$1 ORDER BY sort, id`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []*domain.Collection{}
+	for rows.Next() {
+		var c domain.Collection
+		var parent *int64
+		var cover []byte
+		var created, updated time.Time
+		if err := rows.Scan(&c.ID, &parent, &c.Title, &c.Description, &c.Slug, &c.Public,
+			&c.Expanded, &c.View, &c.Sort, &c.Color, &cover, &created, &updated); err != nil {
+			return nil, err
+		}
+		c.ParentID = parent
+		c.Created = domain.NewTime(created)
+		c.LastUpdate = domain.NewTime(updated)
+		if len(cover) > 0 {
+			_ = json.Unmarshal(cover, &c.Cover)
+		}
+		if c.Cover == nil {
+			c.Cover = []string{}
+		}
+		out = append(out, &c)
+	}
+	return out, rows.Err()
 }
 
 // CollectionPaths returns "Parent/Child" paths for collections owned by the

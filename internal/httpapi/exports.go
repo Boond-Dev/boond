@@ -37,12 +37,12 @@ func (s *Server) exportRaindrops(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	paths, err := s.store.CollectionPaths(r.Context(), u.ID)
+	collections, err := s.store.ExportCollections(r.Context(), u.ID)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	htmlBody, csvBody, err := s.exportBuffers(items, paths)
+	htmlBody, csvBody, err := s.exportBuffers(items, collections)
 	if err != nil {
 		s.fail(w, r, domain.Internal(err))
 		return
@@ -114,62 +114,124 @@ func (s *Server) exportRaindrops(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (s *Server) exportBuffers(items []*domain.Raindrop, paths map[int64]string) (*bytes.Buffer, *bytes.Buffer, error) {
+type exportFolder struct {
+	Collection *domain.Collection
+	ID         int64
+	Title      string
+	ParentID   int64
+	Sort       float64
+	Created    domain.Time
+	LastUpdate domain.Time
+	Parent     *exportFolder
+	Children   []*exportFolder
+	Bookmarks  []*domain.Raindrop
+	Synthetic  bool
+}
+
+func buildExportTree(items []*domain.Raindrop, collections []*domain.Collection) (*exportFolder, map[int64]*exportFolder) {
+	root := &exportFolder{Synthetic: true}
+	index := map[int64]*exportFolder{}
+
+	for _, c := range collections {
+		n := &exportFolder{
+			Collection: c, ID: c.ID, Title: c.Title, Sort: c.Sort,
+			Created: c.Created, LastUpdate: c.LastUpdate,
+		}
+		if c.ParentID != nil {
+			n.ParentID = *c.ParentID
+		}
+		index[c.ID] = n
+	}
+	for _, c := range collections {
+		n := index[c.ID]
+		if c.ParentID != nil {
+			if p := index[*c.ParentID]; p != nil {
+				n.Parent = p
+				p.Children = append(p.Children, n)
+				continue
+			}
+		}
+		root.Children = append(root.Children, n)
+	}
+
+	synthetic := map[int64]*exportFolder{}
+	for _, item := range items {
+		n := index[item.CollectionID]
+		if n == nil {
+			n = synthetic[item.CollectionID]
+			if n == nil {
+				title := "Unsorted"
+				if item.CollectionID == -99 {
+					title = "Trash"
+				} else if item.CollectionID > 0 {
+					title = fmt.Sprintf("Collection %d", item.CollectionID)
+				}
+				n = &exportFolder{ID: item.CollectionID, Title: title, Synthetic: true}
+				synthetic[item.CollectionID] = n
+				root.Children = append(root.Children, n)
+			}
+		}
+		n.Bookmarks = append(n.Bookmarks, item)
+	}
+
+	var sortTree func(*exportFolder)
+	sortTree = func(n *exportFolder) {
+		sort.SliceStable(n.Children, func(i, j int) bool {
+			if n.Children[i].Sort != n.Children[j].Sort {
+				return n.Children[i].Sort < n.Children[j].Sort
+			}
+			return n.Children[i].ID < n.Children[j].ID
+		})
+		for _, child := range n.Children {
+			sortTree(child)
+		}
+	}
+	sortTree(root)
+	return root, index
+}
+
+func (s *Server) exportBuffers(items []*domain.Raindrop, collections []*domain.Collection) (*bytes.Buffer, *bytes.Buffer, error) {
+	tree, _ := buildExportTree(items, collections)
+
 	var h bytes.Buffer
 	h.WriteString("<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<META HTTP-EQUIV=\"Content-Type\" CONTENT=\"text/html; charset=UTF-8\">\n<TITLE>Bookmarks</TITLE>\n<H1>Bookmarks</H1>\n<DL><p>\n")
-	byFolder := map[string][]*domain.Raindrop{}
-	for _, item := range items {
-		folder := paths[item.CollectionID]
-		if folder == "" {
-			folder = "Unsorted"
-		}
-		byFolder[folder] = append(byFolder[folder], item)
-	}
-	folders := make([]string, 0, len(byFolder))
-	for f := range byFolder {
-		folders = append(folders, f)
-	}
-	sort.Strings(folders)
-	for _, folder := range folders {
-		h.WriteString("  <DT><H3>")
-		h.WriteString(html.EscapeString(folder))
+	var writeFolder func(*exportFolder)
+	writeFolder = func(n *exportFolder) {
+		h.WriteString(`  <DT><H3 ADD_DATE="`)
+		h.WriteString(strconv.FormatInt(n.Created.Unix(), 10))
+		h.WriteString(`" LAST_MODIFIED="`)
+		h.WriteString(strconv.FormatInt(n.LastUpdate.Unix(), 10))
+		h.WriteString(`">`)
+		h.WriteString(html.EscapeString(n.Title))
 		h.WriteString("</H3>\n  <DL><p>\n")
-		for _, item := range byFolder[folder] {
-			h.WriteString(`    <DT><A HREF="`)
-			h.WriteString(html.EscapeString(item.Link))
-			h.WriteString(`" ADD_DATE="`)
-			h.WriteString(strconv.FormatInt(item.Created.Unix(), 10))
-			h.WriteString(`" LAST_MODIFIED="`)
-			h.WriteString(strconv.FormatInt(item.LastUpdate.Unix(), 10))
-			h.WriteString(`" TAGS="`)
-			h.WriteString(html.EscapeString(strings.Join(item.Tags, ",")))
-			h.WriteString(`">`)
-			title := item.Title
-			if title == "" {
-				title = item.Link
-			}
-			h.WriteString(html.EscapeString(title))
-			h.WriteString("</A>\n")
-			if item.Note != "" {
-				h.WriteString("    <DD>")
-				h.WriteString(html.EscapeString(item.Note))
-				h.WriteByte('\n')
-			}
+		for _, item := range n.Bookmarks {
+			writeExportBookmark(&h, item)
+		}
+		for _, child := range n.Children {
+			writeFolder(child)
 		}
 		h.WriteString("  </DL><p>\n")
+	}
+	for _, child := range tree.Children {
+		writeFolder(child)
 	}
 	h.WriteString("</DL><p>\n")
 
 	var c bytes.Buffer
 	c.WriteString("\xEF\xBB\xBF")
 	cw := csv.NewWriter(&c)
-	_ = cw.Write([]string{"id", "title", "note", "excerpt", "url", "folder", "tags", "created", "cover", "highlights"})
+	_ = cw.Write([]string{"id", "title", "note", "excerpt", "url", "folder", "tags", "created", "cover", "highlights", "important", "last_update"})
 	for _, item := range items {
+		folder := "Unsorted"
+		if n := treeForCollection(tree, item.CollectionID); n != nil {
+			folder = exportFolderPath(n)
+		}
 		highlights, _ := json.Marshal(item.Highlights)
 		_ = cw.Write([]string{
 			strconv.FormatInt(item.ID, 10), item.Title, item.Note, item.Excerpt, item.Link,
-			paths[item.CollectionID], strings.Join(item.Tags, ","),
+			folder, strings.Join(item.Tags, ","),
 			item.Created.UTC().Format(time.RFC3339), item.Cover, string(highlights),
+			strconv.FormatBool(item.Important), item.LastUpdate.UTC().Format(time.RFC3339),
 		})
 	}
 	cw.Flush()
@@ -177,6 +239,74 @@ func (s *Server) exportBuffers(items []*domain.Raindrop, paths map[int64]string)
 		return nil, nil, err
 	}
 	return &h, &c, nil
+}
+
+func writeExportBookmark(h *bytes.Buffer, item *domain.Raindrop) {
+	h.WriteString(`    <DT><A HREF="`)
+	h.WriteString(html.EscapeString(item.Link))
+	h.WriteString(`" ADD_DATE="`)
+	h.WriteString(strconv.FormatInt(item.Created.Unix(), 10))
+	h.WriteString(`" LAST_MODIFIED="`)
+	h.WriteString(strconv.FormatInt(item.LastUpdate.Unix(), 10))
+	h.WriteString(`" TAGS="`)
+	h.WriteString(html.EscapeString(strings.Join(item.Tags, ",")))
+	if item.Cover != "" {
+		h.WriteString(`" DATA-COVER="`)
+		h.WriteString(html.EscapeString(item.Cover))
+	}
+	h.WriteString(`" DATA-IMPORTANT="`)
+	h.WriteString(strconv.FormatBool(item.Important))
+	h.WriteString(`"`)
+	if item.Note != "" {
+		h.WriteString(` DATA-NOTE="`)
+		h.WriteString(html.EscapeString(item.Note))
+		h.WriteString(`"`)
+	}
+	h.WriteString(`>`)
+	title := item.Title
+	if title == "" {
+		title = item.Link
+	}
+	h.WriteString(html.EscapeString(title))
+	h.WriteString("</A>\n")
+	if item.Excerpt != "" {
+		h.WriteString("    <DD>")
+		h.WriteString(html.EscapeString(item.Excerpt))
+		h.WriteByte('\n')
+	}
+}
+
+func treeForCollection(root *exportFolder, collectionID int64) *exportFolder {
+	var found *exportFolder
+	var walk func(*exportFolder)
+	walk = func(n *exportFolder) {
+		if found != nil {
+			return
+		}
+		if n.ID == collectionID && !n.Synthetic {
+			found = n
+			return
+		}
+		for _, child := range n.Children {
+			walk(child)
+		}
+	}
+	walk(root)
+	return found
+}
+
+func exportFolderPath(n *exportFolder) string {
+	if n == nil {
+		return "Unsorted"
+	}
+	parts := []string{}
+	for cur := n; cur != nil && cur.Synthetic == false; cur = cur.Parent {
+		parts = append([]string{cur.Title}, parts...)
+	}
+	if len(parts) == 0 {
+		return n.Title
+	}
+	return strings.Join(parts, "/")
 }
 
 func parseIDList(raw string) []int64 {

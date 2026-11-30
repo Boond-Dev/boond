@@ -1,6 +1,8 @@
 package httpapi
 
 import (
+	"archive/zip"
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -45,7 +47,7 @@ func (s *Server) backupGenerate(w http.ResponseWriter, r *http.Request) {
 		s.writeBackupAccepted(w, r, latest.ID)
 		return
 	}
-	b, err := s.store.CreateBackup(r.Context(), u.ID, []string{"html", "csv"})
+	b, err := s.store.CreateBackup(r.Context(), u.ID, []string{"html", "csv", "zip"})
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -56,13 +58,29 @@ func (s *Server) backupGenerate(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	paths, err := s.store.CollectionPaths(r.Context(), u.ID)
+	collections, err := s.store.ExportCollections(r.Context(), u.ID)
 	if err != nil {
 		_ = s.store.FinishBackup(r.Context(), u.ID, b.ID, 0, err.Error())
 		s.fail(w, r, err)
 		return
 	}
-	htmlBody, csvBody, err := s.exportBuffers(items, paths)
+	htmlBody, csvBody, err := s.exportBuffers(items, collections)
+	if err != nil {
+		_ = s.store.FinishBackup(r.Context(), u.ID, b.ID, 0, err.Error())
+		s.fail(w, r, domain.Internal(err))
+		return
+	}
+	manifest, err := buildBackupManifest(u, items, collections)
+	if err != nil {
+		_ = s.store.FinishBackup(r.Context(), u.ID, b.ID, 0, err.Error())
+		s.fail(w, r, domain.Internal(err))
+		return
+	}
+	zipBody, err := backupZip(map[string][]byte{
+		"backup.html": htmlBody.Bytes(),
+		"backup.csv":  csvBody.Bytes(),
+		"backup.json": manifest,
+	})
 	if err != nil {
 		_ = s.store.FinishBackup(r.Context(), u.ID, b.ID, 0, err.Error())
 		s.fail(w, r, domain.Internal(err))
@@ -75,6 +93,7 @@ func (s *Server) backupGenerate(w http.ResponseWriter, r *http.Request) {
 	}{
 		{"backup.html", htmlBody.Bytes()},
 		{"backup.csv", csvBody.Bytes()},
+		{"backup.zip", zipBody},
 	} {
 		key := fmt.Sprintf("backups/%d/%s/%s", u.ID, b.ID, part.name)
 		n, err := s.blobs.Put(key, strings.NewReader(string(part.data)), s.cfg.ExportMaxBytes)
@@ -90,6 +109,28 @@ func (s *Server) backupGenerate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.writeBackupAccepted(w, r, b.ID)
+}
+
+func backupZip(parts map[string][]byte) ([]byte, error) {
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for _, name := range []string{"backup.json", "backup.html", "backup.csv"} {
+		data, ok := parts[name]
+		if !ok {
+			continue
+		}
+		f, err := zw.Create(name)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := f.Write(data); err != nil {
+			return nil, err
+		}
+	}
+	if err := zw.Close(); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
 }
 
 func (s *Server) writeBackupAccepted(w http.ResponseWriter, r *http.Request, id string) {

@@ -106,8 +106,8 @@ Generate a valid Netscape file:
 <DL><p>
   <DT><H3 ADD_DATE="1735689600" LAST_MODIFIED="1735689600">Folder</H3>
   <DL><p>
-    <DT><A HREF="https://example.com/" ADD_DATE="1735689600" LAST_MODIFIED="1735689600" TAGS="tag1,tag2">Title</A>
-    <DD>Description
+    <DT><A HREF="https://example.com/" ADD_DATE="1735689600" LAST_MODIFIED="1735689600" TAGS="tag1,tag2" DATA-COVER="https://example.com/cover.jpg" DATA-IMPORTANT="false" DATA-NOTE="Private note">Title</A>
+    <DD>Description or excerpt
   </DL><p>
 </DL><p>
 ```
@@ -115,7 +115,10 @@ Generate a valid Netscape file:
 - Escape `&`, `<`, `>`, `"` in attributes, and text.
 - `ADD_DATE`/`LAST_MODIFIED` = Unix seconds (UTC).
 - `TAGS` comma-separated, no spaces around commas; quote the attribute.
-- Include notes as `<DD>` text (escaped, newlines preserved).
+- `<DD>` is the description/excerpt, matching Raindrop exports.
+- `DATA-NOTE` carries the separate private note.
+- `DATA-COVER` and `DATA-IMPORTANT` preserve cover and favorite state.
+- Empty collections are emitted as empty nested `<DL>` nodes.
 - For nested collections, emit nested `<DL>`.
 - Sort per request `sort`; if manual `sort`, preserve collection order.
 - Stream output; do not build the full string in memory.
@@ -142,12 +145,16 @@ Header detection is case-insensitive and order-independent. Required `url`; opti
 Header:
 
 ```
-id,title,note,excerpt,url,folder,tags,created,cover,highlights
+id,title,note,excerpt,url,folder,tags,created,cover,highlights,important,last_update
 ```
 
 - `folder`: full path with `/`, e.g. `Work/Research`.
 - `tags`: comma-separated, quoted if needed.
-- `created`: RFC3339 UTC.
+- `created`, `last_update`: RFC3339 UTC.
+- `excerpt`: bookmark description; written as `<DD>` in HTML.
+- `note`: private note; written as `DATA-NOTE` in HTML.
+- `cover`: cover image URL.
+- `important`: boolean.
 - `highlights`: JSON array or a ` | ` separated `text::note::color` list? Use a JSON
   string for fidelity; it will be quoted. Document it.
 - `url`: original `link`.

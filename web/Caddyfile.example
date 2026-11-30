@@ -10,5 +10,10 @@ boond.example.com {
 		file_server
 	}
 
+	# Media is cross-origin to the web app and must stay readable under COEP.
+	# A global CORP header preset on the site must not override this route.
+	@boondMedia path /media/*
+	header @boondMedia Cross-Origin-Resource-Policy "cross-origin"
+
 	encode zstd gzip
 }

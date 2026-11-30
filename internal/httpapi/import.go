@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -23,6 +24,9 @@ type importBookmark struct {
 	Link       string   `json:"link"`
 	Title      string   `json:"title,omitempty"`
 	Excerpt    string   `json:"excerpt,omitempty"`
+	Note       string   `json:"note,omitempty"`
+	Cover      string   `json:"cover,omitempty"`
+	Important  bool     `json:"important,omitempty"`
 	Tags       []string `json:"tags,omitempty"`
 	Created    string   `json:"created,omitempty"`
 	LastUpdate string   `json:"lastUpdate,omitempty"`
@@ -138,6 +142,23 @@ func parseImportZip(data []byte) (*importNode, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Prefer the full-fidelity manifest over the lossy HTML/CSV members.
+	for _, preferred := range []string{"backup.json", "manifest.json"} {
+		for _, f := range zr.File {
+			if strings.EqualFold(filepath.Base(f.Name), preferred) {
+				rc, err := f.Open()
+				if err != nil {
+					return nil, err
+				}
+				body, err := io.ReadAll(io.LimitReader(rc, 300<<20))
+				rc.Close()
+				if err != nil {
+					return nil, err
+				}
+				return parseImportFile(f.Name, body)
+			}
+		}
+	}
 	for _, f := range zr.File {
 		name := strings.ToLower(f.Name)
 		if !strings.HasSuffix(name, ".html") && !strings.HasSuffix(name, ".htm") &&
@@ -202,6 +223,9 @@ func parseNetscape(data []byte) (*importNode, error) {
 				if v := attr(tok, "tags"); v != "" {
 					b.Tags = splitTags(v)
 				}
+				b.Cover = attr(tok, "data-cover")
+				b.Note = attr(tok, "data-note")
+				b.Important = strings.EqualFold(attr(tok, "data-important"), "true")
 				if v := attr(tok, "last_modified"); v != "" {
 					b.LastUpdate = unixToRFC(v)
 				}
@@ -343,12 +367,14 @@ func parseImportCSV(data []byte) (*importNode, error) {
 				folder = next
 			}
 		}
-		b := importBookmark{Link: link, Title: get("title"), Excerpt: get("note")}
-		if b.Excerpt == "" {
-			b.Excerpt = get("excerpt")
+		b := importBookmark{
+			Link: link, Title: get("title"), Note: get("note"),
+			Excerpt: get("excerpt"), Cover: get("cover"),
+			Important: strings.EqualFold(get("important"), "true"),
 		}
 		b.Tags = splitTags(get("tags"))
 		b.Created = normalizeImportTime(get("created"))
+		b.LastUpdate = normalizeImportTime(get("last_update"))
 		folder.Bookmarks = append(folder.Bookmarks, b)
 	}
 	return root, nil
@@ -364,6 +390,9 @@ func parseImportJSON(data []byte) (*importNode, error) {
 	case []any:
 		parseJSONArray(v, root)
 	case map[string]any:
+		if v["schema"] == backupSchema {
+			return parseBackupJSON(v)
+		}
 		if items, ok := v["items"].([]any); ok {
 			parseJSONArray(items, root)
 		} else {
@@ -373,6 +402,81 @@ func parseImportJSON(data []byte) (*importNode, error) {
 		return nil, fmt.Errorf("unsupported json")
 	}
 	return root, nil
+}
+
+// parseBackupJSON restores a boond.backup.v1 manifest. It rebuilds the
+// collection tree from parentId links and attaches each raindrop to its
+// collection, preserving metadata that plain Netscape HTML cannot represent.
+func parseBackupJSON(m map[string]any) (*importNode, error) {
+	root := &importNode{Title: "Imported", Folders: []*importNode{}, Bookmarks: []importBookmark{}}
+	nodes := map[int64]*importNode{}
+
+	if cols, ok := m["collections"].([]any); ok {
+		for _, raw := range cols {
+			c, ok := raw.(map[string]any)
+			if !ok {
+				continue
+			}
+			id := int64Field(c, "_id")
+			if id == 0 {
+				id = int64Field(c, "id")
+			}
+			n := &importNode{Title: stringField(c, "title"), Folders: []*importNode{}, Bookmarks: []importBookmark{}}
+			if n.Title == "" {
+				n.Title = "Imported"
+			}
+			nodes[id] = n
+		}
+		for _, raw := range cols {
+			c, ok := raw.(map[string]any)
+			if !ok {
+				continue
+			}
+			id := int64Field(c, "_id")
+			if id == 0 {
+				id = int64Field(c, "id")
+			}
+			parentID := int64Field(c, "parentId")
+			if parent, ok := nodes[parentID]; ok && parentID != 0 {
+				parent.Folders = append(parent.Folders, nodes[id])
+			} else {
+				root.Folders = append(root.Folders, nodes[id])
+			}
+		}
+	}
+
+	if drops, ok := m["raindrops"].([]any); ok {
+		for _, raw := range drops {
+			item, ok := raw.(map[string]any)
+			if !ok {
+				continue
+			}
+			b, ok := parseJSONBookmark(item)
+			if !ok {
+				continue
+			}
+			collectionID := int64Field(item, "collectionId")
+			if n := nodes[collectionID]; n != nil {
+				n.Bookmarks = append(n.Bookmarks, b)
+			} else {
+				root.Bookmarks = append(root.Bookmarks, b)
+			}
+		}
+	}
+	return root, nil
+}
+
+func int64Field(m map[string]any, key string) int64 {
+	switch v := m[key].(type) {
+	case float64:
+		return int64(v)
+	case int64:
+		return v
+	case json.Number:
+		n, _ := v.Int64()
+		return n
+	}
+	return 0
 }
 
 func parseJSONArray(items []any, parent *importNode) {
@@ -418,27 +522,43 @@ func parseJSONBookmarks(arr []any, parent *importNode) {
 		if !ok {
 			continue
 		}
-		link := stringField(m, "link")
-		if link == "" {
-			link = stringField(m, "url")
+		if b, ok := parseJSONBookmark(m); ok {
+			parent.Bookmarks = append(parent.Bookmarks, b)
 		}
-		if !validImportLink(link) {
-			continue
-		}
-		b := importBookmark{Link: link, Title: stringField(m, "title"), Excerpt: stringField(m, "excerpt")}
-		if b.Excerpt == "" {
-			b.Excerpt = stringField(m, "note")
-		}
-		if tags, ok := m["tags"].([]any); ok {
-			for _, t := range tags {
-				if s, ok := t.(string); ok {
-					b.Tags = append(b.Tags, s)
-				}
+	}
+}
+
+func parseJSONBookmark(m map[string]any) (importBookmark, bool) {
+	link := stringField(m, "link")
+	if link == "" {
+		link = stringField(m, "url")
+	}
+	if !validImportLink(link) {
+		return importBookmark{}, false
+	}
+	b := importBookmark{
+		Link: link, Title: stringField(m, "title"), Excerpt: stringField(m, "excerpt"),
+		Note: stringField(m, "note"), Cover: stringField(m, "cover"),
+		Important: boolField(m, "important"),
+	}
+	if b.Excerpt == "" && b.Note != "" && stringField(m, "excerpt") == "" {
+		// Backwards compatibility with JSON exports that used "note" for
+		// the description field.
+		b.Excerpt, b.Note = b.Note, ""
+	}
+	if tags, ok := m["tags"].([]any); ok {
+		for _, t := range tags {
+			if s, ok := t.(string); ok {
+				b.Tags = append(b.Tags, s)
 			}
 		}
-		b.Created = normalizeImportTime(stringField(m, "created"))
-		parent.Bookmarks = append(parent.Bookmarks, b)
 	}
+	if h, ok := m["highlights"].([]any); ok {
+		b.Highlights = h
+	}
+	b.Created = normalizeImportTime(stringField(m, "created"))
+	b.LastUpdate = normalizeImportTime(stringField(m, "lastUpdate"))
+	return b, true
 }
 
 func parseImportTXT(data []byte) (*importNode, error) {
@@ -526,6 +646,13 @@ func stringField(m map[string]any, key string) string {
 		return v
 	}
 	return ""
+}
+
+func boolField(m map[string]any, key string) bool {
+	if v, ok := m[key].(bool); ok {
+		return v
+	}
+	return false
 }
 
 func unixToRFC(raw string) string {

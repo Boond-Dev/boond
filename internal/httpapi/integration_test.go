@@ -533,6 +533,42 @@ func TestIntegrationHTTPExportBackup(t *testing.T) {
 	if res.StatusCode != http.StatusOK || !strings.Contains(string(body), "Export me") {
 		t.Fatalf("backup download status=%d body=%s", res.StatusCode, body)
 	}
+
+	req, _ = http.NewRequest(http.MethodGet, ts.URL+"/v1/backup/"+jobID+".zip", nil)
+	res, err = c.http.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zipBody, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("backup zip status=%d body=%s", res.StatusCode, zipBody)
+	}
+	zr, err := zip.NewReader(bytes.NewReader(zipBody), int64(len(zipBody)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var manifest map[string]any
+	for _, f := range zr.File {
+		if f.Name != "backup.json" {
+			continue
+		}
+		rc, err := f.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, _ := io.ReadAll(rc)
+		rc.Close()
+		if err := json.Unmarshal(raw, &manifest); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if manifest["schema"] != backupSchema || manifest["checksum"] == "" {
+		t.Fatalf("backup manifest=%v", manifest)
+	}
+	if got := len(manifest["raindrops"].([]any)); got != 1 {
+		t.Fatalf("backup raindrops=%d", got)
+	}
 }
 
 func TestIntegrationHTTPOAuth(t *testing.T) {
