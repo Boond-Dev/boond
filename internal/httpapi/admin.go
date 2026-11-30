@@ -417,14 +417,13 @@ func (s *Server) adminDownloadBackup(w http.ResponseWriter, r *http.Request) {
 		http.ServeContent(w, r, "backup.zip", time.Time{}, io.NewSectionReader(f, 0, size))
 		return
 	}
-	var body []byte
-	if s.s3 != nil {
-		body, err = s.s3.DownloadBackup(r.Context(), userID, id)
-		if err != nil {
-			s.fail(w, r, domain.NotFound("backup not found"))
-			return
-		}
-	} else {
+	client, err := s.s3ForBackupDestination(r.Context(), userID, b.Destination)
+	if err != nil || client == nil {
+		s.fail(w, r, domain.NotFound("backup not found"))
+		return
+	}
+	body, err := client.DownloadBackup(r.Context(), userID, id)
+	if err != nil {
 		s.fail(w, r, domain.NotFound("backup not found"))
 		return
 	}
@@ -438,6 +437,11 @@ func (s *Server) adminDeleteBackup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := chi.URLParam(r, "id")
+	b, userID, lookupErr := s.store.AdminBackup(r.Context(), id)
+	if lookupErr != nil {
+		s.fail(w, r, lookupErr)
+		return
+	}
 	userID, err := s.store.AdminDeleteBackup(r.Context(), id)
 	if err != nil {
 		s.fail(w, r, err)
@@ -448,8 +452,10 @@ func (s *Server) adminDeleteBackup(w http.ResponseWriter, r *http.Request) {
 			_ = s.blobs.Delete(fmt.Sprintf("backups/%d/%s/backup.%s", userID, id, ext))
 		}
 	}
-	if s.s3 != nil {
-		_ = s.s3.DeleteBackup(r.Context(), userID, id)
+	if b.Destination != "" && b.Destination != "local" {
+		if client, err := s.s3ForBackupDestination(r.Context(), userID, b.Destination); err == nil && client != nil {
+			_ = client.DeleteBackup(r.Context(), userID, id)
+		}
 	}
 	s.audit(r, "admin.backup.delete", id, map[string]any{"user_id": userID})
 	writeJSON(w, http.StatusOK, map[string]any{"result": true})

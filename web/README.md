@@ -14,6 +14,9 @@ icon picker, which is wired to the Boond icon catalog. The connection patch chan
 - disables upstream analytics/Sentry in self-hosted builds
 - adds `/config.js` for runtime server selection
 - replaces the empty cover picker with a searchable icon-pack picker
+- adds a **Personal S3 backup** section to Settings → Backups and per-backup
+  **Upload S3** / **Remove S3** actions (`routes/settings/backups/s3.js`,
+  `index.js`, `files/item.js`)
 
 See [`docs/upstream-maintenance.md`](../docs/upstream-maintenance.md) for the upgrade
 process and the exact list of patched files.

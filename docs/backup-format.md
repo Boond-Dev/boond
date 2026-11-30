@@ -29,6 +29,24 @@ The manifest is the source of truth. It contains:
 
 The checksum is SHA-256 over the document with the `checksum` field omitted.
 
+## Per-user S3 destinations
+
+Each account can optionally configure its own S3-compatible destination in
+**Settings → Backups → Personal S3 backup**. The endpoint, bucket, prefix, access
+key, optional SSE, and path-style flag are stored per user; the secret key is
+encrypted with the server sealing key and is never returned by the API.
+
+When a personal destination is enabled, new backups are uploaded there instead of
+the operator-level `BOOND_S3_*` destination. Without one, the operator destination
+is used when configured. The UI supports save, save-and-test, test, and remove;
+ready backups also expose **Upload S3** and **Remove S3** actions. The server writes
+`backups.destination` (`local`, `operator`, `user`) and `remote_error` so a failed
+remote upload does not discard the local backup.
+
+User endpoints must use HTTPS unless `BOOND_USER_S3_ALLOW_PRIVATE=true`; the S3
+client resolves and dials only public addresses unless that flag is enabled. This
+prevents a user-configured endpoint from becoming an SSRF primitive.
+
 ## Automatic and S3 backups
 
 `BOOND_AUTO_BACKUP=true` runs a per-user backup sweep using

@@ -266,12 +266,34 @@ type Stats struct {
 }
 
 type Backup struct {
-	ID      string   `json:"_id"`
-	Created Time     `json:"created"`
-	Status  string   `json:"status"`
-	Formats []string `json:"format"`
-	Size    int64    `json:"size"`
-	Error   string   `json:"error,omitempty"`
+	ID          string   `json:"_id"`
+	Created     Time     `json:"created"`
+	Status      string   `json:"status"`
+	Formats     []string `json:"format"`
+	Size        int64    `json:"size"`
+	Error       string   `json:"error,omitempty"`
+	Destination string   `json:"destination,omitempty"`
+	RemoteError string   `json:"remoteError,omitempty"`
+}
+
+// UserS3Backup is a per-user S3-compatible backup destination. SecretKey is
+// never serialized; the API only reports whether a secret is stored.
+type UserS3Backup struct {
+	UserID      int64  `json:"-"`
+	Endpoint    string `json:"endpoint"`
+	Region      string `json:"region"`
+	Bucket      string `json:"bucket"`
+	Prefix      string `json:"prefix"`
+	AccessKey   string `json:"accessKey"`
+	SecretKey   string `json:"-"`
+	PathStyle   bool   `json:"pathStyle"`
+	SSE         string `json:"sse"`
+	Enabled     bool   `json:"enabled"`
+	Created     *Time  `json:"created,omitempty"`
+	Updated     *Time  `json:"updated,omitempty"`
+	LastTestAt  *Time  `json:"lastTestAt,omitempty"`
+	LastTestOK  *bool  `json:"lastTestOk,omitempty"`
+	LastTestErr string `json:"lastTestError,omitempty"`
 }
 
 type OAuthClient struct {

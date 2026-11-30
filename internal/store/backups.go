@@ -28,9 +28,9 @@ func (s *Store) LatestBackup(ctx context.Context, userID int64) (*domain.Backup,
 	var b domain.Backup
 	var created time.Time
 	var errText *string
-	err := s.DB.QueryRow(ctx, `SELECT id, created_at, status, formats, size, coalesce(error,'')
+	err := s.DB.QueryRow(ctx, `SELECT id, created_at, status, formats, size, coalesce(error,''), destination, remote_error
 		FROM backups WHERE user_id=$1 ORDER BY created_at DESC LIMIT 1`, userID).
-		Scan(&b.ID, &created, &b.Status, &b.Formats, &b.Size, &errText)
+		Scan(&b.ID, &created, &b.Status, &b.Formats, &b.Size, &errText, &b.Destination, &b.RemoteError)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, domain.NotFound("backup not found")
 	}
@@ -45,7 +45,7 @@ func (s *Store) LatestBackup(ctx context.Context, userID int64) (*domain.Backup,
 }
 
 func (s *Store) ListBackups(ctx context.Context, userID int64) ([]domain.Backup, error) {
-	rows, err := s.DB.Query(ctx, `SELECT id, created_at, status, formats, size, coalesce(error,'')
+	rows, err := s.DB.Query(ctx, `SELECT id, created_at, status, formats, size, coalesce(error,''), destination, remote_error
 		FROM backups WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100`, userID)
 	if err != nil {
 		return nil, err
@@ -55,7 +55,7 @@ func (s *Store) ListBackups(ctx context.Context, userID int64) ([]domain.Backup,
 	for rows.Next() {
 		var b domain.Backup
 		var created time.Time
-		if err := rows.Scan(&b.ID, &created, &b.Status, &b.Formats, &b.Size, &b.Error); err != nil {
+		if err := rows.Scan(&b.ID, &created, &b.Status, &b.Formats, &b.Size, &b.Error, &b.Destination, &b.RemoteError); err != nil {
 			return nil, err
 		}
 		b.Created = domain.NewTime(created)
@@ -94,9 +94,9 @@ func (s *Store) DeleteBackup(ctx context.Context, userID int64, id string) error
 func (s *Store) GetBackup(ctx context.Context, userID int64, id string) (*domain.Backup, error) {
 	var b domain.Backup
 	var created time.Time
-	err := s.DB.QueryRow(ctx, `SELECT id, created_at, status, formats, size, coalesce(error,'')
+	err := s.DB.QueryRow(ctx, `SELECT id, created_at, status, formats, size, coalesce(error,''), destination, remote_error
 		FROM backups WHERE id=$1 AND user_id=$2`, id, userID).
-		Scan(&b.ID, &created, &b.Status, &b.Formats, &b.Size, &b.Error)
+		Scan(&b.ID, &created, &b.Status, &b.Formats, &b.Size, &b.Error, &b.Destination, &b.RemoteError)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, domain.NotFound("backup not found")
 	}

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"path"
@@ -18,30 +19,89 @@ import (
 )
 
 type Client struct {
-	Endpoint  string
-	Region    string
-	Bucket    string
-	Prefix    string
-	AccessKey string
-	SecretKey string
-	PathStyle bool
-	SSE       string
-	HTTP      *http.Client
+	Endpoint     string
+	Region       string
+	Bucket       string
+	Prefix       string
+	AccessKey    string
+	SecretKey    string
+	PathStyle    bool
+	SSE          string
+	AllowPrivate bool
+	HTTP         *http.Client
 }
 
 func New(endpoint, region, bucket, prefix, accessKey, secretKey string, pathStyle bool, sse string) *Client {
+	return NewWithPolicy(endpoint, region, bucket, prefix, accessKey, secretKey, pathStyle, sse, true)
+}
+
+// NewWithPolicy builds a client. Set allowPrivate only for operator-configured
+// destinations; user-configured endpoints must stay on public addresses unless
+// the operator explicitly opts in.
+func NewWithPolicy(endpoint, region, bucket, prefix, accessKey, secretKey string, pathStyle bool, sse string, allowPrivate bool) *Client {
 	if region == "" {
 		region = "us-east-1"
 	}
 	if endpoint == "" {
 		endpoint = "https://s3." + region + ".amazonaws.com"
 	}
-	return &Client{
+	c := &Client{
 		Endpoint: strings.TrimRight(endpoint, "/"), Region: region, Bucket: bucket,
 		Prefix: strings.Trim(prefix, "/"), AccessKey: accessKey, SecretKey: secretKey,
-		PathStyle: pathStyle, SSE: sse,
-		HTTP: &http.Client{Timeout: 2 * time.Minute},
+		PathStyle: pathStyle, SSE: sse, AllowPrivate: allowPrivate,
 	}
+	transport := &http.Transport{
+		Proxy:                 nil,
+		TLSHandshakeTimeout:   10 * time.Second,
+		ResponseHeaderTimeout: 2 * time.Minute,
+	}
+	if !allowPrivate {
+		dialer := &net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}
+		transport.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
+			host, port, err := net.SplitHostPort(address)
+			if err != nil {
+				return nil, err
+			}
+			ips, err := net.DefaultResolver.LookupIP(ctx, "ip", host)
+			if err != nil {
+				return nil, err
+			}
+			for _, ip := range ips {
+				if !publicIP(ip) {
+					return nil, errors.New("s3 endpoint resolves to a private address")
+				}
+			}
+			return dialer.DialContext(ctx, network, net.JoinHostPort(ips[0].String(), port))
+		}
+	}
+	c.HTTP = &http.Client{Timeout: 2 * time.Minute, Transport: transport}
+	return c
+}
+
+func publicIP(ip net.IP) bool {
+	if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() ||
+		ip.IsLinkLocalMulticast() || ip.IsUnspecified() || ip.IsMulticast() {
+		return false
+	}
+	for _, raw := range []string{
+		"0.0.0.0/8", "100.64.0.0/10", "169.254.0.0/16", "192.0.0.0/24",
+		"198.18.0.0/15", "240.0.0.0/4", "fc00::/7", "fe80::/10", "ff00::/8",
+	} {
+		_, network, _ := net.ParseCIDR(raw)
+		if network != nil && network.Contains(ip) {
+			return false
+		}
+	}
+	return true
+}
+
+// Test verifies write and delete permission without retaining an object.
+func (c *Client) Test(ctx context.Context) error {
+	key := path.Join(c.Prefix, ".boond-connection-test")
+	if err := c.put(ctx, key, []byte("boond test"), "text/plain"); err != nil {
+		return err
+	}
+	return c.delete(ctx, key)
 }
 
 func (c *Client) UploadBackup(ctx context.Context, userID int64, backupID string, data []byte) error {

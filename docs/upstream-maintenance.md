@@ -44,6 +44,8 @@ small, known set of files instead of a giant merge.
 | `build/extension.js` | `extension/overrides/...` | Manifest-build compatibility fallback. |
 | `assets/app.js`, `background.js` | `extension/scripts/fix-extension-bundles.cjs` | Removes the core-js circular import that crashes the popup; opens first-run setup in a tab. |
 | `src/co/picker/icon/*` | `web/overrides/...` and `extension/overrides/...` | Searchable collection icon picker backed by the Boond catalog. |
+| `src/routes/settings/backups/*` | `web/overrides/...` | Personal S3 destination form and Upload/Remove S3 actions. |
+| `src/routes/extension/clipper/header.js` | `extension/overrides/...` | Opens the web Backups settings; removes the upstream AI action. |
 | `src/target/extension/manifest/index.js` | upstream (not edited) | Manifest fields are post-processed by `extension/scripts/build-manifest.cjs`. |
 
 ### Server-owned extensions

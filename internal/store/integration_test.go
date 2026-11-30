@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/boond-dev/server/internal/auth"
 	"github.com/boond-dev/server/internal/domain"
 	embeddedpostgres "github.com/fergusstrange/embedded-postgres"
 )
@@ -612,6 +613,39 @@ func TestIntegrationNestedSharingAndTags(t *testing.T) {
 }
 
 func boolptr(v bool) *bool { return &v }
+
+func TestIntegrationUserS3Destination(t *testing.T) {
+	st := testStore(t)
+	ctx := context.Background()
+	hash, _ := auth.HashPassword("password123")
+	u, err := st.CreateUser(ctx, "s3user", "s3user@example.com", "S3 User", hash, 100<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := domain.UserS3Backup{
+		Endpoint: "https://s3.example.com", Region: "us-east-1", Bucket: "backups",
+		Prefix: "boond", AccessKey: "AKID", PathStyle: true, SSE: "AES256", Enabled: true,
+	}
+	if err := st.SaveUserS3(ctx, u.ID, in, "sealed-secret"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := st.GetUserS3(ctx, u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Bucket != "backups" || got.SecretKey != "sealed-secret" || !got.PathStyle {
+		t.Fatalf("got=%+v", got)
+	}
+	if err := st.SetUserS3Test(ctx, u.ID, true, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.DeleteUserS3(ctx, u.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.GetUserS3(ctx, u.ID); err == nil {
+		t.Fatal("expected not found after delete")
+	}
+}
 
 func TestIntegrationAdminCounting(t *testing.T) {
 	st := testStore(t)

@@ -1,8 +1,8 @@
 import s from './header.module.styl'
-import React, { useCallback } from 'react'
+import React from 'react'
 import t from '~t'
 import config from '~config'
-import { connect, useDispatch } from 'react-redux'
+import { connect } from 'react-redux'
 import { getDraftStatus, getDraftItem } from '~data/selectors/bookmarks'
 import { draftCommit } from '~data/actions/bookmarks'
 import isThisMinute from 'date-fns/isThisMinute'
@@ -25,7 +25,7 @@ function ClipperHeader({ status, item }) {
         case 'loading': title = ''; break
         case 'removed': title = t.s('removeSuccess'); break
         default: {
-            let isNowSaved = false;
+            let isNowSaved = false
             try { isNowSaved = isThisMinute(parseISO(item.created), new Date()) } catch(e){console.log(e)}
             title = isNowSaved ? t.s('saved') : t.s('edit')
         }
@@ -33,6 +33,7 @@ function ClipperHeader({ status, item }) {
     }
 
     const collectionPath = `/my/${status=='new' ? 0 : item.collectionId}`
+    const settingsPath = '/settings/backups'
 
     const getAskLink = useCallback((item)=>
         `${config.links.app.index}/my/${item.collectionId}/item/${item._id}/ask`, []
@@ -62,11 +63,10 @@ function ClipperHeader({ status, item }) {
 
             <Button
                 as='a'
-                href={getAskLink(item)}
+                href={`${config.links.app.index}${settingsPath}`}
                 target='_blank'
-                title={t.s('ask')}
-                onClick={onAskClick}>
-                <Icon name='ai' />
+                title='Backup destination settings'>
+                <Icon name='cloud' />
             </Button>
 
             <Button

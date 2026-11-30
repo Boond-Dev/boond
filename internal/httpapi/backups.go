@@ -158,9 +158,15 @@ func (s *Server) fillBackup(ctx context.Context, u *domain.User, b *domain.Backu
 	if err := s.store.FinishBackup(ctx, u.ID, b.ID, total, ""); err != nil {
 		return err
 	}
-	if s.s3 != nil {
-		if err := s.s3.UploadBackup(ctx, u.ID, b.ID, zipBody); err != nil {
-			s.log.Error("upload backup to s3", "user_id", u.ID, "backup_id", b.ID, "error", err)
+	if client, destination, err := s.s3ForUser(ctx, u.ID); err != nil {
+		s.log.Error("resolve backup destination", "user_id", u.ID, "backup_id", b.ID, "error", err)
+		_ = s.store.SetBackupRemote(ctx, u.ID, b.ID, "local", err.Error())
+	} else if client != nil {
+		if err := client.UploadBackup(ctx, u.ID, b.ID, zipBody); err != nil {
+			s.log.Error("upload backup to s3", "user_id", u.ID, "backup_id", b.ID, "destination", destination, "error", err)
+			_ = s.store.SetBackupRemote(ctx, u.ID, b.ID, destination, err.Error())
+		} else {
+			_ = s.store.SetBackupRemote(ctx, u.ID, b.ID, destination, "")
 		}
 	}
 	s.pruneBackups(ctx, u.ID)
@@ -229,8 +235,13 @@ func (s *Server) backupDownload(w http.ResponseWriter, r *http.Request) {
 	if f, n, err := s.blobs.Open(key); err == nil {
 		defer f.Close()
 		body, size = f, n
-	} else if format == "zip" && s.s3 != nil {
-		data, err := s.s3.DownloadBackup(r.Context(), u.ID, id)
+	} else if format == "zip" && b.Destination != "" && b.Destination != "local" {
+		client, err := s.s3ForBackupDestination(r.Context(), u.ID, b.Destination)
+		if err != nil || client == nil {
+			s.fail(w, r, domain.NotFound("backup not found"))
+			return
+		}
+		data, err := client.DownloadBackup(r.Context(), u.ID, id)
 		if err != nil {
 			s.fail(w, r, domain.NotFound("backup not found"))
 			return

@@ -129,6 +129,38 @@ func (c *client) do(method, path string, body any, want int) map[string]any {
 	return out
 }
 
+func TestIntegrationHTTPUserS3Destination(t *testing.T) {
+	ts, _ := integrationServer(t)
+	c := newClient(t, ts.URL)
+	c.do("POST", "/v1/auth/email/signup", map[string]any{
+		"name": "s3user", "email": "s3user@example.com", "password": "password123",
+	}, http.StatusOK)
+	c.do("POST", "/v1/auth/email/login", map[string]any{
+		"email": "s3user@example.com", "password": "password123",
+	}, http.StatusOK)
+
+	got := c.do("GET", "/v1/user/backup_destination", nil, http.StatusOK)
+	if got["destination"].(map[string]any)["configured"] != false {
+		t.Fatalf("unexpected initial destination: %+v", got)
+	}
+	saved := c.do("PUT", "/v1/user/backup_destination", map[string]any{
+		"endpoint": "https://s3.example.com", "region": "us-east-1", "bucket": "backups",
+		"prefix": "boond", "accessKey": "AKID", "secretKey": "SECRET", "pathStyle": true,
+	}, http.StatusOK)
+	dest := saved["destination"].(map[string]any)
+	if dest["configured"] != true || dest["hasSecret"] != true || dest["bucket"] != "backups" {
+		t.Fatalf("saved destination: %+v", dest)
+	}
+	if _, ok := dest["secretKey"]; ok {
+		t.Fatal("secret key leaked in response")
+	}
+	c.do("DELETE", "/v1/user/backup_destination", nil, http.StatusOK)
+	got = c.do("GET", "/v1/user/backup_destination", nil, http.StatusOK)
+	if got["destination"].(map[string]any)["configured"] != false {
+		t.Fatalf("destination not deleted: %+v", got)
+	}
+}
+
 func TestIntegrationHTTPBatchCreate(t *testing.T) {
 	ts, st := integrationServer(t)
 	hash, _ := auth.HashPassword("password123")

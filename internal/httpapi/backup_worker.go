@@ -91,8 +91,10 @@ func (s *Server) pruneBackups(ctx context.Context, userID int64) {
 		for _, ext := range []string{"html", "csv", "zip"} {
 			_ = s.blobs.Delete(fmt.Sprintf("backups/%d/%s/backup.%s", userID, b.ID, ext))
 		}
-		if s.s3 != nil {
-			_ = s.s3.DeleteBackup(ctx, userID, b.ID)
+		if b.Destination != "" && b.Destination != "local" {
+			if client, err := s.s3ForBackupDestination(ctx, userID, b.Destination); err == nil && client != nil {
+				_ = client.DeleteBackup(ctx, userID, b.ID)
+			}
 		}
 		_ = s.store.DeleteBackup(ctx, userID, b.ID)
 	}

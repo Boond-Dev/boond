@@ -171,8 +171,9 @@ Database migrations are embedded in the binary and applied by `serve` unless
   reset and email-confirmation token flows, and SMTP delivery.
 - Admin console at `/admin`: user management, environment overrides, backup
   management, and PostgreSQL dumps.
-- Automatic backups with retention, S3-compatible upload, duplicate detection,
-  favicon/render endpoints, and the default admin account.
+- Automatic backups with retention, operator S3-compatible upload plus optional
+  encrypted per-user S3 destinations, duplicate detection, favicon/render endpoints,
+  and the default admin account.
 - Highlights: global/scoped listing and TXT/CSV export; recent searches; collection
   merge.
 - Soft-deleted accounts are purged after 24 hours by a background worker.
@@ -181,7 +182,8 @@ Database migrations are embedded in the binary and applied by `serve` unless
 The bundled admin console is available at `/admin`; see [`docs/admin.md`](docs/admin.md).
 Archive capture is implemented with SSRF guards and HTML sanitization. SMTP
 delivery covers verification, password recovery, and backup-ready notices; the
-automatic backup scheduler and S3-compatible upload destination are available.
+automatic backup scheduler and operator/per-user S3-compatible upload destinations
+are available.
 Reminder delivery remains out of scope and is logged rather than pushed. Still
 stubbed (explicit `501`): social sign-in configuration and screenshot rendering
 without `BOOND_RENDER_URL`. See [`PROGRESS.md`](PROGRESS.md).
@@ -200,7 +202,8 @@ filters, keyword search, sharing/public pages, uploads, OAuth, imports/exports,
 lossless backups, duplicate detection, SMTP, and the bundled admin console are
 implemented and integration-tested against PostgreSQL.**
 The web client is available as a separately deployed static bundle in [`web/`](web/).
-Automatic/S3 backups, favicon, and an optional renderer are implemented. Reminder
+Automatic/S3 backups (operator default plus optional per-user S3 destinations), favicon,
+and an optional renderer are implemented. Reminder
 delivery, broken-link checks, rendered-content search, and social sign-in remain
 deferred; Dropbox/GDrive/OneDrive destinations are still pending.
 See [`PROGRESS.md`](PROGRESS.md) for the running log.

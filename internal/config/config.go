@@ -79,6 +79,7 @@ type Config struct {
 	MaxImagePixels        int64
 	MaxConfigBytes        int64
 	DBMaxConns            int
+	UserS3AllowPrivate    bool
 }
 
 var parseIssues []string
@@ -134,6 +135,7 @@ func Load() (Config, error) {
 		MaxImagePixels:        envInt64("BOOND_MAX_IMAGE_PIXELS", 25_000_000),
 		MaxConfigBytes:        envInt64("BOOND_MAX_CONFIG_BYTES", 64<<10),
 		DBMaxConns:            int(envInt64("BOOND_DB_MAX_CONNS", 10)),
+		UserS3AllowPrivate:    envBool("BOOND_USER_S3_ALLOW_PRIVATE", false),
 		ExportMaxBytes:        envInt64("BOOND_EXPORT_MAX_BYTES", 256<<20),
 		ArchiveMaxBytes:       envInt64("BOOND_ARCHIVE_MAX_BYTES", 70<<20),
 		StoragePath:           env("BOOND_STORAGE_PATH", "./data/media"),
@@ -316,7 +318,7 @@ var EditableEnv = []string{
 	"BOOND_ALLOWED_ORIGINS", "BOOND_JWT_DONE_URIS", "BOOND_SIGNUP",
 	"BOOND_SIGNUP_INVITE_CODE", "BOOND_TRUSTED_PROXIES",
 	"BOOND_ALLOW_UNCONFIRMED_LOGIN", "BOOND_OAUTH_PASSWORD_GRANT",
-	"BOOND_MAX_IMAGE_PIXELS", "BOOND_MAX_CONFIG_BYTES",
+	"BOOND_MAX_IMAGE_PIXELS", "BOOND_MAX_CONFIG_BYTES", "BOOND_USER_S3_ALLOW_PRIVATE",
 	"BOOND_COOKIE_NAME", "BOOND_COOKIE_DOMAIN", "BOOND_COOKIE_SAMESITE",
 	"BOOND_SESSION_TTL", "BOOND_SECURE_COOKIES", "BOOND_AUTO_CONFIRM_EMAIL",
 	"BOOND_MAX_BODY_BYTES", "BOOND_MAX_UPLOAD_BYTES", "BOOND_USER_QUOTA_BYTES",

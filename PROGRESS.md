@@ -62,6 +62,15 @@ healthcheck/doctor, and stricter config parsing.
 
 ## Log
 
+### 2026-11-30 — Organization profile and per-user S3 backups
+
+- Created the public `Boond-Dev/.github` repository with `profile/README.md`.
+- Added optional per-user S3-compatible backup destinations: encrypted credentials,
+  SSRF-safe public addressing (private opt-in), save/test/remove API, `backup_destination`
+  settings UI, per-backup Upload/Remove S3 actions, and operator-S3 fallback.
+- Extension header now links to the web Backups settings; extension version moved to
+  `6.8.6-b0.12` / manifest `6.8.6.12`.
+
 ### 2026-11-30 — Repository move and Android scaffold
 
 - Moved the server/web/extensions repository to `Boond-Dev/server` and updated the

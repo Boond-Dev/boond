@@ -1010,6 +1010,25 @@ backups page.
 artifact with `Content-Disposition: attachment`. 404 if unknown/expired/not owned.
 `id` is a 24-hex string; reject path traversal and overly long IDs.
 
+### 11.5 Per-user S3 destination
+
+Session-cookie routes (not bearer-token routes, because credentials are involved):
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/v1/user/backup_destination` | Read the account's S3 settings; never returns the secret |
+| PUT | `/v1/user/backup_destination` | Save endpoint, region, bucket, prefix, access key, optional secret, path-style, SSE, enabled |
+| DELETE | `/v1/user/backup_destination` | Remove the personal destination |
+| POST | `/v1/user/backup_destination/test` | Write/delete a small object to verify permissions |
+| POST | `/v1/backup/{id}/s3` | Re-upload a ready backup to the current destination |
+| DELETE | `/v1/backup/{id}/s3` | Delete the remote copy only |
+
+The secret is write-only. Omitting `secretKey` on update preserves the stored value.
+Endpoints must be HTTPS unless `BOOND_USER_S3_ALLOW_PRIVATE=true`; user endpoints
+outside that opt-in may not resolve to private, loopback, or link-local addresses.
+Backups include `destination` (`local`, `operator`, `user`) and `remoteError` when a
+remote upload failed.
+
 ---
 
 ## 12. Service endpoints

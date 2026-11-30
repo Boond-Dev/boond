@@ -35,6 +35,15 @@ func TestUploadBackupSignsAndWrites(t *testing.T) {
 	}
 }
 
+func TestUserEndpointPolicyRejectsPrivateAddress(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	defer ts.Close()
+	c := NewWithPolicy(ts.URL, "us-east-1", "bucket", "prefix", "AKID", "SECRET", true, "", false)
+	if err := c.Test(context.Background()); err == nil {
+		t.Fatal("private user endpoint was accepted")
+	}
+}
+
 func TestUploadRequiresConfig(t *testing.T) {
 	c := New("", "us-east-1", "", "", "", "", true, "")
 	if err := c.UploadBackup(context.Background(), 1, "x", []byte("x")); err == nil {

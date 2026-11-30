@@ -42,6 +42,10 @@ Users tab; usernames such as `admin`, `root`, and `support` are reserved for sig
   by the API; the UI sends only changed keys. The database URL, JWT secret, and
   admin password are deliberately not editable there.
 - **Backups** — list, download, and delete local and S3-backed backup archives.
+  The operator `BOOND_S3_*` destination is the default; each user may instead set a
+  personal S3 destination from the web Backups screen. Personal secrets are encrypted
+  and scoped to that account, and user endpoints are public-address-only unless
+  `BOOND_USER_S3_ALLOW_PRIVATE=true`.
 - **Database** — download a `pg_dump` SQL archive.
 
 ## Database dump
