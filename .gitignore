@@ -21,3 +21,5 @@ coverage/
 Thumbs.db
 .idea/
 .vscode/
+extension/boond-chrome.zip
+extension/boond-firefox.zip
