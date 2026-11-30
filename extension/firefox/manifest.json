@@ -41,11 +41,10 @@
     "contextMenus",
     "activeTab",
     "scripting",
-    "storage"
-  ],
-  "optional_permissions": [
+    "storage",
     "tabs"
   ],
+  "optional_permissions": [],
   "host_permissions": [
     "*://api.raindrop.io/*"
   ],

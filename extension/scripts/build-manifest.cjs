@@ -18,6 +18,12 @@ const emitFile = (name, data) => {
 const { code } = manifest({ vendor, production: true }, { emitFile })
 const json = JSON.parse(code)
 
+// The saved-page indicator needs the active tab URL. Upstream keeps `tabs`
+// optional, but without it the badge map never loads. Make it a required
+// permission so the checkmark works immediately after install/update.
+json.permissions = [...new Set([...(json.permissions || []), 'tabs'])]
+json.optional_permissions = (json.optional_permissions || []).filter(p => p !== 'tabs')
+
 // Store/install icons use the dedicated extension icon, not the project logo
 // used by the web app. Overwrite the upstream-emitted brand icons in place so
 // both browsers keep their existing manifest paths.

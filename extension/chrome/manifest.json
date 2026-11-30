@@ -30,11 +30,10 @@
     "activeTab",
     "scripting",
     "storage",
-    "sidePanel"
-  ],
-  "optional_permissions": [
+    "sidePanel",
     "tabs"
   ],
+  "optional_permissions": [],
   "host_permissions": [],
   "optional_host_permissions": [
     "*://*/*"
