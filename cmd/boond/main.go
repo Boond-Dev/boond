@@ -172,9 +172,13 @@ func reminderLoop(ctx context.Context, st *store.Store, log *slog.Logger) {
 }
 
 func serve(cfg config.Config, st *store.Store, log *slog.Logger) error {
+	api := httpapi.New(cfg, st, log)
+	workerCtx, stopWorkers := context.WithCancel(context.Background())
+	defer stopWorkers()
+	api.StartBackgroundWorkers(workerCtx)
 	srv := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           httpapi.New(cfg, st, log).Handler(),
+		Handler:           api.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       60 * time.Second,
 		WriteTimeout:      120 * time.Second,

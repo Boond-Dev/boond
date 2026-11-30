@@ -26,6 +26,24 @@ The manifest is the source of truth. It contains:
 
 The checksum is SHA-256 over the document with the `checksum` field omitted.
 
+## Automatic and S3 backups
+
+`BOOND_AUTO_BACKUP=true` runs a per-user backup sweep using
+`BOOND_BACKUP_INTERVAL` (default `24h`) and keeps the newest
+`BOOND_BACKUP_RETENTION` backups.
+
+When `BOOND_S3_ENABLED=true`, every generated ZIP is uploaded to an
+S3-compatible destination under the configured prefix:
+
+```text
+<BOOND_S3_PREFIX>/<userId>/<backupId>/backup.zip
+```
+
+The uploader supports AWS S3, MinIO, Cloudflare R2, Backblaze B2, Wasabi, and
+other SigV4-compatible endpoints, including path-style buckets and SSE. A local
+copy remains in `BOOND_STORAGE_PATH`; if it is missing, the ZIP download falls
+back to S3.
+
 ## Restoring
 
 Upload the whole backup ZIP to **Settings → Import**. The importer prefers

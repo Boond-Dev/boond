@@ -65,6 +65,9 @@ https://media.example.com/avatar/32/01J....webp
   CORS response is accepted under COEP, but the media response must keep the
   `Access-Control-Allow-Origin` header for the web app origin. This is a fallback, not
   a replacement for fixing the proxy header.
+- `GET /favicon/{domain}` fetches and caches a site favicon with SSRF guards.
+- `GET /render?url=...` proxies a configured screenshot renderer
+  (`BOOND_RENDER_URL`); without a renderer it returns `501 render_not_configured`.
 - Public collection pages may use covers/avatars without auth. Uploaded raindrop files
   require the same access as the raindrop (owner/collaborator/public collection).
 - Never expose archive objects on public pages.

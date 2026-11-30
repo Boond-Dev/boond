@@ -80,6 +80,17 @@ func (s *Store) FinishBackup(ctx context.Context, userID int64, id string, size 
 	return nil
 }
 
+func (s *Store) DeleteBackup(ctx context.Context, userID int64, id string) error {
+	tag, err := s.DB.Exec(ctx, `DELETE FROM backups WHERE id=$1 AND user_id=$2`, id, userID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return domain.NotFound("backup not found")
+	}
+	return nil
+}
+
 func (s *Store) GetBackup(ctx context.Context, userID int64, id string) (*domain.Backup, error) {
 	var b domain.Backup
 	var created time.Time

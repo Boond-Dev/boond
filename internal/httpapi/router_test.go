@@ -53,6 +53,16 @@ func TestRoutesRequireAuth(t *testing.T) {
 	}
 }
 
+func TestRenderRequiresConfiguration(t *testing.T) {
+	s := testServer(t)
+	req := httptest.NewRequest(http.MethodGet, "/render?url=https%3A%2F%2Fexample.com", nil)
+	rec := httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotImplemented {
+		t.Fatalf("render status=%d body=%s", rec.Code, rec.Body.String())
+	}
+}
+
 func TestExtensionOriginsAllowed(t *testing.T) {
 	s := testServer(t)
 	for _, origin := range []string{

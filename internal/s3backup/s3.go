@@ -1,0 +1,217 @@
+package s3backup
+
+import (
+	"bytes"
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"path"
+	"sort"
+	"strings"
+	"time"
+)
+
+type Client struct {
+	Endpoint  string
+	Region    string
+	Bucket    string
+	Prefix    string
+	AccessKey string
+	SecretKey string
+	PathStyle bool
+	SSE       string
+	HTTP      *http.Client
+}
+
+func New(endpoint, region, bucket, prefix, accessKey, secretKey string, pathStyle bool, sse string) *Client {
+	if region == "" {
+		region = "us-east-1"
+	}
+	if endpoint == "" {
+		endpoint = "https://s3." + region + ".amazonaws.com"
+	}
+	return &Client{
+		Endpoint: strings.TrimRight(endpoint, "/"), Region: region, Bucket: bucket,
+		Prefix: strings.Trim(prefix, "/"), AccessKey: accessKey, SecretKey: secretKey,
+		PathStyle: pathStyle, SSE: sse,
+		HTTP: &http.Client{Timeout: 2 * time.Minute},
+	}
+}
+
+func (c *Client) UploadBackup(ctx context.Context, userID int64, backupID string, data []byte) error {
+	key := c.backupKey(userID, backupID)
+	return c.put(ctx, key, data, "application/zip")
+}
+
+func (c *Client) DeleteBackup(ctx context.Context, userID int64, backupID string) error {
+	return c.delete(ctx, c.backupKey(userID, backupID))
+}
+
+func (c *Client) DownloadBackup(ctx context.Context, userID int64, backupID string) ([]byte, error) {
+	req, err := c.request(ctx, http.MethodGet, c.backupKey(userID, backupID), nil, "")
+	if err != nil {
+		return nil, err
+	}
+	res, err := c.HTTP.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer res.Body.Close()
+	if res.StatusCode < 200 || res.StatusCode >= 300 {
+		msg, _ := io.ReadAll(io.LimitReader(res.Body, 16<<10))
+		return nil, fmt.Errorf("s3 %s: %s", res.Status, strings.TrimSpace(string(msg)))
+	}
+	return io.ReadAll(io.LimitReader(res.Body, 1<<30))
+}
+
+func (c *Client) backupKey(userID int64, backupID string) string {
+	parts := []string{fmt.Sprintf("%d", userID), backupID, "backup.zip"}
+	if c.Prefix != "" {
+		parts = append([]string{c.Prefix}, parts...)
+	}
+	return path.Join(parts...)
+}
+
+func (c *Client) put(ctx context.Context, key string, data []byte, contentType string) error {
+	req, err := c.request(ctx, http.MethodPut, key, data, contentType)
+	if err != nil {
+		return err
+	}
+	return c.do(req)
+}
+
+func (c *Client) delete(ctx context.Context, key string) error {
+	req, err := c.request(ctx, http.MethodDelete, key, nil, "")
+	if err != nil {
+		return err
+	}
+	return c.do(req)
+}
+
+func (c *Client) request(ctx context.Context, method, key string, body []byte, contentType string) (*http.Request, error) {
+	if c.Bucket == "" || c.AccessKey == "" || c.SecretKey == "" {
+		return nil, errors.New("s3 is not configured")
+	}
+	base, err := url.Parse(c.Endpoint)
+	if err != nil {
+		return nil, err
+	}
+	if c.PathStyle {
+		base.Path = path.Join(base.Path, c.Bucket, key)
+	} else {
+		base.Host = c.Bucket + "." + base.Host
+		base.Path = path.Join(base.Path, key)
+	}
+	// Keep slashes in object keys; url.URL.EscapedPath handles encoding.
+	req, err := http.NewRequestWithContext(ctx, method, base.String(), bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
+	}
+	return sign(req, c.AccessKey, c.SecretKey, c.Region, time.Now().UTC(), body, c.SSE), nil
+}
+
+func (c *Client) do(req *http.Request) error {
+	res, err := c.HTTP.Do(req)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	if res.StatusCode >= 200 && res.StatusCode < 300 {
+		_, _ = io.Copy(io.Discard, res.Body)
+		return nil
+	}
+	msg, _ := io.ReadAll(io.LimitReader(res.Body, 16<<10))
+	return fmt.Errorf("s3 %s: %s", res.Status, strings.TrimSpace(string(msg)))
+}
+
+func sign(req *http.Request, accessKey, secretKey, region string, now time.Time, body []byte, sse string) *http.Request {
+	payloadHash := sha256Hex(body)
+	amzDate := now.Format("20060102T150405Z")
+	date := now.Format("20060102")
+	req.Header.Set("x-amz-date", amzDate)
+	req.Header.Set("x-amz-content-sha256", payloadHash)
+	if sse != "" {
+		req.Header.Set("x-amz-server-side-encryption", sse)
+	}
+
+	headers := map[string]string{
+		"host":                 req.URL.Host,
+		"x-amz-content-sha256": payloadHash,
+		"x-amz-date":           amzDate,
+	}
+	if sse != "" {
+		headers["x-amz-server-side-encryption"] = sse
+	}
+	keys := make([]string, 0, len(headers))
+	for k := range headers {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var canonicalHeaders strings.Builder
+	for _, k := range keys {
+		canonicalHeaders.WriteString(k + ":" + strings.TrimSpace(headers[k]) + "\n")
+	}
+	signedHeaders := strings.Join(keys, ";")
+
+	canonicalRequest := strings.Join([]string{
+		req.Method,
+		req.URL.EscapedPath(),
+		canonicalQuery(req.URL),
+		canonicalHeaders.String(),
+		signedHeaders,
+		payloadHash,
+	}, "\n")
+	scope := date + "/" + region + "/s3/aws4_request"
+	stringToSign := "AWS4-HMAC-SHA256\n" + amzDate + "\n" + scope + "\n" + sha256Hex([]byte(canonicalRequest))
+
+	kDate := hmacSHA256([]byte("AWS4"+secretKey), date)
+	kRegion := hmacSHA256(kDate, region)
+	kService := hmacSHA256(kRegion, "s3")
+	kSigning := hmacSHA256(kService, "aws4_request")
+	signature := hex.EncodeToString(hmacSHA256(kSigning, stringToSign))
+	req.Header.Set("Authorization", "AWS4-HMAC-SHA256 Credential="+accessKey+"/"+scope+
+		", SignedHeaders="+signedHeaders+", Signature="+signature)
+	return req
+}
+
+func canonicalQuery(u *url.URL) string {
+	values := u.Query()
+	keys := make([]string, 0, len(values))
+	for k := range values {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var parts []string
+	for _, k := range keys {
+		vals := values[k]
+		sort.Strings(vals)
+		for _, v := range vals {
+			parts = append(parts, awsEscape(k)+"="+awsEscape(v))
+		}
+	}
+	return strings.Join(parts, "&")
+}
+
+func awsEscape(s string) string {
+	return strings.ReplaceAll(url.QueryEscape(s), "+", "%20")
+}
+
+func sha256Hex(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}
+
+func hmacSHA256(key []byte, data string) []byte {
+	h := hmac.New(sha256.New, key)
+	_, _ = h.Write([]byte(data))
+	return h.Sum(nil)
+}

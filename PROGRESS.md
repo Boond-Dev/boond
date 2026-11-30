@@ -51,6 +51,20 @@ Also remaining before a complete client-conformance run:
 
 ## Log
 
+### 2026-11-30 — Backups, email, duplicates, media metadata, S3
+
+- HTML/CSV/ZIP backups now preserve the nested collection tree, descriptions,
+  notes, covers, important flags, tags, empty collections, dates, and highlights.
+- `backup.json` (`boond.backup.v1`) carries the full manifest with a SHA-256
+  checksum; backup ZIP import prefers it for restoration.
+- Added SMTP delivery for password reset, email confirmation, and backup-ready
+  notifications.
+- Added normalized-URL duplicate detection (`duplicate_of`) and duplicate filters.
+- Added anonymous `/favicon/{domain}` with SSRF checks and a configurable
+  `/render` proxy for screenshot services.
+- Added automatic backups, retention pruning, and an S3-compatible uploader
+  configured by `BOOND_AUTO_BACKUP`, `BOOND_BACKUP_*`, and `BOOND_S3_*`.
+
 ### 2026-11-29 — Collection icon catalog
 
 - Vendored the manifests and WOFF2 fonts from the Trilium Color Icon Packs release

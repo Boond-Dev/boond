@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"net/http"
 	"strings"
 	"time"
@@ -19,7 +20,10 @@ func (s *Server) forgotPassword(w http.ResponseWriter, r *http.Request) {
 	}
 	req.Email = strings.TrimSpace(req.Email)
 	if u, err := s.store.GetUserByLogin(r.Context(), req.Email); err == nil {
-		_, _ = s.store.CreateEmailToken(r.Context(), u.ID, "reset", u.Email, nil, time.Hour)
+		if token, err := s.store.CreateEmailToken(r.Context(), u.ID, "reset", u.Email, nil, time.Hour); err == nil {
+			link := strings.TrimRight(s.cfg.AppURL.String(), "/") + "/account/recover/" + token
+			s.sendEmail(u.Email, "Reset your Boond password", "Open this link to reset your password:\n\n"+link+"\n\nThis link expires in one hour.")
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"result": true})
 }
@@ -55,6 +59,20 @@ func (s *Server) recoverPassword(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"result": true, "email": tok.Email})
 }
 
+func (s *Server) sendEmail(to, subject, body string) {
+	if s.mailer == nil || !s.mailer.Configured() {
+		s.log.Warn("smtp is not configured; email not sent", "to", to, "subject", subject)
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		if err := s.mailer.Send(ctx, to, subject, body); err != nil {
+			s.log.Error("send email", "to", to, "subject", subject, "error", err)
+		}
+	}()
+}
+
 func (s *Server) confirmEmail(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Token string `json:"token"`
@@ -84,10 +102,12 @@ func (s *Server) sendEmailConfirm(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"result": true})
 		return
 	}
-	_, err := s.store.CreateEmailToken(r.Context(), u.ID, "confirm", u.Email, nil, 24*time.Hour)
+	token, err := s.store.CreateEmailToken(r.Context(), u.ID, "confirm", u.Email, nil, 24*time.Hour)
 	if err != nil {
 		s.fail(w, r, domain.Internal(err))
 		return
 	}
+	link := strings.TrimRight(s.cfg.AppURL.String(), "/") + "/account/confirm/" + token
+	s.sendEmail(u.Email, "Confirm your Boond email", "Open this link to confirm your email address:\n\n"+link+"\n\nThis link expires in 24 hours.")
 	writeJSON(w, http.StatusOK, map[string]any{"result": true})
 }

@@ -159,10 +159,12 @@ Database migrations are embedded in the binary and applied by `serve` unless
 - Soft-deleted accounts are purged after 24 hours by a background worker.
 - Embedded PostgreSQL migration and embedded-Postgres integration tests.
 
-Archive capture is implemented with SSRF guards and HTML sanitization; reminder
-delivery is swept and logged server-side, with FCM/SMTP transport pluggable. Still
-stubbed (explicit `501`): social sign-in configuration. See
-[`PROGRESS.md`](PROGRESS.md).
+Archive capture is implemented with SSRF guards and HTML sanitization. SMTP
+delivery covers verification, password recovery, and backup-ready notices; the
+automatic backup scheduler and S3-compatible upload destination are available.
+Reminder delivery remains out of scope and is logged rather than pushed. Still
+stubbed (explicit `501`): social sign-in configuration and screenshot rendering
+without `BOOND_RENDER_URL`. See [`PROGRESS.md`](PROGRESS.md).
 
 ## Reference repositories
 

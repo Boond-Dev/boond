@@ -19,7 +19,9 @@ import (
 	"github.com/driftywinds/boond/internal/blob"
 	"github.com/driftywinds/boond/internal/config"
 	"github.com/driftywinds/boond/internal/domain"
+	"github.com/driftywinds/boond/internal/mailer"
 	"github.com/driftywinds/boond/internal/platform"
+	"github.com/driftywinds/boond/internal/s3backup"
 	"github.com/driftywinds/boond/internal/store"
 	"github.com/go-chi/chi/v5"
 )
@@ -39,6 +41,10 @@ type Server struct {
 	log         *slog.Logger
 	router      http.Handler
 	limiter     *limiter
+	mailer      *mailer.Mailer
+	s3          *s3backup.Client
+	iconMu      sync.Mutex
+	iconCache   map[string]iconCacheEntry
 	archiveJobs chan archiveJob
 	archiveOnce sync.Once
 }
@@ -58,9 +64,16 @@ func New(cfg config.Config, st *store.Store, log *slog.Logger) *Server {
 	if log == nil {
 		log = slog.Default()
 	}
+	var s3 *s3backup.Client
+	if cfg.S3Enabled {
+		s3 = s3backup.New(cfg.S3Endpoint, cfg.S3Region, cfg.S3Bucket, cfg.S3Prefix,
+			cfg.S3AccessKey, cfg.S3SecretKey, cfg.S3PathStyle, cfg.S3SSE)
+	}
 	s := &Server{
-		cfg: cfg, store: st, log: log,
+		cfg: cfg, store: st, log: log, s3: s3,
 		limiter:     &limiter{windows: map[string]*window{}, limit: cfg.RateLimitPerMin},
+		mailer:      mailer.New(cfg.SMTPHost, cfg.SMTPPort, cfg.SMTPUsername, cfg.SMTPPassword, cfg.SMTPFrom, cfg.SMTPImplicitTLS, cfg.SMTPStartTLS),
+		iconCache:   map[string]iconCacheEntry{},
 		archiveJobs: make(chan archiveJob, 4096),
 	}
 	if cfg.StoragePath != "" {
@@ -92,6 +105,9 @@ func (s *Server) routes() http.Handler {
 	r.Get("/version", s.version)
 	r.Get("/robots.txt", s.robots)
 	r.Get("/sitemap.xml", s.sitemap)
+	r.Get("/favicon/{domain}", s.favicon)
+	r.Get("/render", s.render)
+	r.Get("/render/*", s.render)
 	r.Get("/media/*", s.media)
 
 	r.Get("/p/{username}/{slug}", s.publicCollection)

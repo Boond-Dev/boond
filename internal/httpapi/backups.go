@@ -3,6 +3,7 @@ package httpapi
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -47,34 +48,45 @@ func (s *Server) backupGenerate(w http.ResponseWriter, r *http.Request) {
 		s.writeBackupAccepted(w, r, latest.ID)
 		return
 	}
-	b, err := s.store.CreateBackup(r.Context(), u.ID, []string{"html", "csv", "zip"})
+	b, err := s.createBackup(r.Context(), u)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	items, err := s.store.ExportRaindrops(r.Context(), u.ID, 0, "", "sort", nil)
-	if err != nil {
-		_ = s.store.FinishBackup(r.Context(), u.ID, b.ID, 0, err.Error())
-		s.fail(w, r, err)
-		return
+	if u.Email != "" {
+		link := strings.TrimRight(s.cfg.AppURL.String(), "/") + "/settings/backups"
+		s.sendEmail(u.Email, "Your Boond backup is ready", "Your backup is ready to download:\n\n"+link)
 	}
-	collections, err := s.store.ExportCollections(r.Context(), u.ID)
+	s.writeBackupAccepted(w, r, b.ID)
+}
+
+func (s *Server) createBackup(ctx context.Context, u *domain.User) (*domain.Backup, error) {
+	if s.blobs == nil {
+		return nil, domain.Internal(errors.New("storage is not configured"))
+	}
+	b, err := s.store.CreateBackup(ctx, u.ID, []string{"html", "csv", "zip"})
 	if err != nil {
-		_ = s.store.FinishBackup(r.Context(), u.ID, b.ID, 0, err.Error())
-		s.fail(w, r, err)
-		return
+		return nil, err
+	}
+	fail := func(err error) (*domain.Backup, error) {
+		_ = s.store.FinishBackup(ctx, u.ID, b.ID, 0, err.Error())
+		return nil, err
+	}
+	items, err := s.store.ExportRaindrops(ctx, u.ID, 0, "", "sort", nil)
+	if err != nil {
+		return fail(err)
+	}
+	collections, err := s.store.ExportCollections(ctx, u.ID)
+	if err != nil {
+		return fail(err)
 	}
 	htmlBody, csvBody, err := s.exportBuffers(items, collections)
 	if err != nil {
-		_ = s.store.FinishBackup(r.Context(), u.ID, b.ID, 0, err.Error())
-		s.fail(w, r, domain.Internal(err))
-		return
+		return fail(err)
 	}
 	manifest, err := buildBackupManifest(u, items, collections)
 	if err != nil {
-		_ = s.store.FinishBackup(r.Context(), u.ID, b.ID, 0, err.Error())
-		s.fail(w, r, domain.Internal(err))
-		return
+		return fail(err)
 	}
 	zipBody, err := backupZip(map[string][]byte{
 		"backup.html": htmlBody.Bytes(),
@@ -82,9 +94,7 @@ func (s *Server) backupGenerate(w http.ResponseWriter, r *http.Request) {
 		"backup.json": manifest,
 	})
 	if err != nil {
-		_ = s.store.FinishBackup(r.Context(), u.ID, b.ID, 0, err.Error())
-		s.fail(w, r, domain.Internal(err))
-		return
+		return fail(err)
 	}
 	var total int64
 	for _, part := range []struct {
@@ -98,17 +108,19 @@ func (s *Server) backupGenerate(w http.ResponseWriter, r *http.Request) {
 		key := fmt.Sprintf("backups/%d/%s/%s", u.ID, b.ID, part.name)
 		n, err := s.blobs.Put(key, strings.NewReader(string(part.data)), s.cfg.ExportMaxBytes)
 		if err != nil {
-			_ = s.store.FinishBackup(r.Context(), u.ID, b.ID, total, err.Error())
-			s.fail(w, r, domain.NewError(http.StatusRequestEntityTooLarge, "file_size_limit", "backup too large"))
-			return
+			return fail(domain.NewError(http.StatusRequestEntityTooLarge, "file_size_limit", "backup too large"))
 		}
 		total += n
 	}
-	if err := s.store.FinishBackup(r.Context(), u.ID, b.ID, total, ""); err != nil {
-		s.fail(w, r, err)
-		return
+	if err := s.store.FinishBackup(ctx, u.ID, b.ID, total, ""); err != nil {
+		return nil, err
 	}
-	s.writeBackupAccepted(w, r, b.ID)
+	if s.s3 != nil {
+		if err := s.s3.UploadBackup(ctx, u.ID, b.ID, zipBody); err != nil {
+			s.log.Error("upload backup to s3", "user_id", u.ID, "backup_id", b.ID, "error", err)
+		}
+	}
+	return b, nil
 }
 
 func backupZip(parts map[string][]byte) ([]byte, error) {
@@ -168,12 +180,22 @@ func (s *Server) backupDownload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	key := fmt.Sprintf("backups/%d/%s/backup.%s", u.ID, id, format)
-	f, size, err := s.blobs.Open(key)
-	if err != nil {
+	var body io.Reader
+	var size int64
+	if f, n, err := s.blobs.Open(key); err == nil {
+		defer f.Close()
+		body, size = f, n
+	} else if format == "zip" && s.s3 != nil {
+		data, err := s.s3.DownloadBackup(r.Context(), u.ID, id)
+		if err != nil {
+			s.fail(w, r, domain.NotFound("backup not found"))
+			return
+		}
+		body, size = bytes.NewReader(data), int64(len(data))
+	} else {
 		s.fail(w, r, domain.NotFound("backup not found"))
 		return
 	}
-	defer f.Close()
 	w.Header().Set("Content-Disposition", `attachment; filename="boond-backup-`+id+`.`+format+`"`)
 	w.Header().Set("Cache-Control", "private, no-store")
 	switch format {
@@ -184,5 +206,5 @@ func (s *Server) backupDownload(w http.ResponseWriter, r *http.Request) {
 	case "zip":
 		w.Header().Set("Content-Type", "application/zip")
 	}
-	_, _ = io.Copy(w, io.LimitReader(f, size))
+	_, _ = io.Copy(w, io.LimitReader(body, size))
 }

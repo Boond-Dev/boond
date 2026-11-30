@@ -176,6 +176,28 @@ func TestIntegrationHTTPBatchCreate(t *testing.T) {
 	}
 }
 
+func TestIntegrationHTTPDuplicateDetection(t *testing.T) {
+	ts, st := integrationServer(t)
+	hash, _ := auth.HashPassword("password123")
+	if _, err := st.CreateUser(context.Background(), "dupe", "dupe@example.com", "Dupe", hash, 100<<20); err != nil {
+		t.Fatal(err)
+	}
+	c := newClient(t, ts.URL)
+	c.do("POST", "/v1/auth/email/login", map[string]any{"email": "dupe", "password": "password123"}, http.StatusOK)
+
+	first := c.do("POST", "/v1/raindrop", map[string]any{"link": "https://example.com/same", "title": "First"}, http.StatusOK)
+	firstID := int64(first["item"].(map[string]any)["_id"].(float64))
+	second := c.do("POST", "/v1/raindrop", map[string]any{"link": "https://example.com/same", "title": "Second"}, http.StatusOK)
+	secondItem := second["item"].(map[string]any)
+	if secondItem["duplicate"] == nil || int64(secondItem["duplicate"].(float64)) != firstID {
+		t.Fatalf("duplicate not set: %+v", secondItem)
+	}
+	dupes := c.do("GET", "/v1/raindrops/0?search=duplicate%3Atrue", nil, http.StatusOK)
+	if dupes["count"].(float64) != 1 {
+		t.Fatalf("duplicate filter=%+v", dupes)
+	}
+}
+
 func TestIntegrationHTTPSharingPublic(t *testing.T) {
 	ts, st := integrationServer(t)
 	hash, _ := auth.HashPassword("password123")

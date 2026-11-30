@@ -138,6 +138,13 @@ func (s *Store) execRaindropUpdateTx(ctx context.Context, tx pgx.Tx, userID int6
 	if err != nil {
 		return err
 	}
+	key := norm.DuplicateKey
+	if current.CollectionID == -99 {
+		key = ""
+	}
+	if err := s.markDuplicateTx(ctx, tx, current.User.ID, current.ID, key); err != nil {
+		return err
+	}
 	if p.input.Tags != nil {
 		if err := s.setTagsTx(ctx, tx, current.User.ID, current.ID, *p.input.Tags); err != nil {
 			return err

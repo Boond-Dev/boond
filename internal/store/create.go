@@ -116,6 +116,9 @@ func (s *Store) insertRaindropTx(ctx context.Context, tx pgx.Tx, userID int64, p
 	if err != nil {
 		return 0, err
 	}
+	if err := s.markDuplicateTx(ctx, tx, p.ownerID, id, p.norm.DuplicateKey); err != nil {
+		return 0, err
+	}
 	if p.tagsProvided {
 		if err := s.setTagsTx(ctx, tx, p.ownerID, id, p.tags); err != nil {
 			return 0, err

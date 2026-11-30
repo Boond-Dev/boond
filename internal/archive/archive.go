@@ -28,6 +28,76 @@ type Options struct {
 	Timeout  time.Duration
 }
 
+// Fetch retrieves a remote resource with the same public-host/SSRF checks used
+// by archive capture. It is used for favicon and renderer inputs.
+func Fetch(ctx context.Context, raw string, maxBytes int64, timeout time.Duration) ([]byte, string, error) {
+	if maxBytes <= 0 {
+		maxBytes = 1 << 20
+	}
+	if timeout <= 0 {
+		timeout = 10 * time.Second
+	}
+	norm, err := platform.NormalizeURL(raw)
+	if err != nil {
+		return nil, "", ErrInvalidOrigin
+	}
+	u, _ := url.Parse(norm.Link)
+	if !publicHost(u.Hostname()) {
+		return nil, "", ErrInvalidOrigin
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	dialer := &net.Dialer{Timeout: 5 * time.Second, Control: func(network, address string, conn syscall.RawConn) error {
+		host, _, err := net.SplitHostPort(address)
+		if err != nil {
+			return err
+		}
+		ip := net.ParseIP(host)
+		if ip == nil || !publicIP(ip) {
+			return ErrInvalidOrigin
+		}
+		return nil
+	}}
+	client := &http.Client{
+		Timeout: timeout,
+		Transport: &http.Transport{
+			DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+				return dialer.DialContext(ctx, network, addr)
+			},
+			TLSHandshakeTimeout:   5 * time.Second,
+			ResponseHeaderTimeout: timeout,
+		},
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 5 || !publicHost(req.URL.Hostname()) {
+				return ErrInvalidOrigin
+			}
+			return nil
+		},
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, norm.Link, nil)
+	if err != nil {
+		return nil, "", err
+	}
+	req.Header.Set("User-Agent", "Boond/0.1 (+https://github.com/driftywinds/boond)")
+	req.Header.Set("Accept", "image/*,text/html;q=0.8,*/*;q=0.5")
+	res, err := client.Do(req)
+	if err != nil {
+		return nil, "", err
+	}
+	defer res.Body.Close()
+	if res.StatusCode >= 400 {
+		return nil, "", fmt.Errorf("fetch status %d", res.StatusCode)
+	}
+	body, err := io.ReadAll(io.LimitReader(res.Body, maxBytes+1))
+	if err != nil {
+		return nil, "", err
+	}
+	if int64(len(body)) > maxBytes {
+		return nil, "", ErrTooLarge
+	}
+	return body, res.Header.Get("Content-Type"), nil
+}
+
 func Capture(ctx context.Context, raw string, opts Options) ([]byte, error) {
 	if opts.MaxBytes <= 0 {
 		opts.MaxBytes = 70 << 20

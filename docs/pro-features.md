@@ -30,15 +30,15 @@ maps each feature to its server behaviour, client gate, and implementation work.
 | Full-text search | Pro | `config.raindrops_search_by_score`; product docs; search works for free basics | always on, includes archive/PDF/EPUB/TXT | FTS/content extraction | no |
 | Broken-link checker | Pro | settings/filters; docs | always on; mode configurable | scanner job | no |
 | Duplicate finder | Pro | filters; docs | always on | duplicate key/job | no |
-| Automatic daily backups | Pro | backups page `isPro`; docs | always on; 30 retained | backup jobs/storage/email | no |
+| Automatic daily backups | Pro | backups page `isPro`; docs | opt-in scheduler; configurable interval/retention; S3 upload | backup jobs/storage/email | no |
 | File uploads | 100 MB/month free, 10 GB Pro | upload UI; docs | 100 GB/user, 300 MB/file default | uploads/storage/quota | no |
 | Public pages | Free | share UI | always available with verified email | SSR public pages | no |
 | Covers/icons | Free/Pro mixed | cover picker | built-in catalog + uploads | cover storage/catalog | optional |
 | Themes/fonts | Free | config | server stores config | config | no |
 | Import/export | Free | settings | all formats | parsers/exporters | no |
 | API access | Free | developer settings | OAuth/test tokens | OAuth | no |
-| Cloud backups (Dropbox/GDrive/OneDrive) | Pro | backups cloud tab | endpoints exist; providers optional | OAuth/storage adapters | provider-specific |
-| S3-compatible backups (MinIO/R2/B2/Wasabi) | Pro in Boond | backups/operator config | planned; server-side destination, no user OAuth | S3 adapter, retention, checksums | no |
+| Cloud backups (Dropbox/GDrive/OneDrive) | Pro | backups cloud tab | OAuth providers still pending; S3 destination available | OAuth/storage adapters | provider-specific |
+| S3-compatible backups (MinIO/R2/B2/Wasabi) | Pro in Boond | backups/operator config | implemented; server-side destination, retention, checksums | S3 adapter | no |
 | AI suggestions/assistant | Pro | `isPro` + AI config | suggestions are rules-based; assistant removed | 501 for AI chat; `ai_suggestions=true`, `ai_assistant=false` | relabel/remove AI copy |
 | MCP | Pro | MCP docs | **removed** | 501 | no |
 

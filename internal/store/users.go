@@ -64,6 +64,23 @@ func (s *Store) CountUsers(ctx context.Context) (int, error) {
 	return n, err
 }
 
+func (s *Store) ListUserIDs(ctx context.Context) ([]int64, error) {
+	rows, err := s.DB.Query(ctx, `SELECT id FROM users WHERE deleted_at IS NULL ORDER BY id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
 func (s *Store) GetUserByLogin(ctx context.Context, login string) (*domain.User, error) {
 	row := s.DB.QueryRow(ctx, `SELECT `+userColumns+` FROM users u
 		WHERE u.deleted_at IS NULL AND (u.username = $1 OR u.email = $1)`, login)

@@ -41,6 +41,26 @@ type Config struct {
 	ExportMaxBytes   int64
 	ArchiveMaxBytes  int64
 	StoragePath      string
+	SMTPHost         string
+	SMTPPort         int
+	SMTPUsername     string
+	SMTPPassword     string
+	SMTPFrom         string
+	SMTPImplicitTLS  bool
+	SMTPStartTLS     bool
+	AutoBackup       bool
+	BackupInterval   time.Duration
+	BackupRetention  int
+	S3Enabled        bool
+	S3Endpoint       string
+	S3Region         string
+	S3Bucket         string
+	S3Prefix         string
+	S3AccessKey      string
+	S3SecretKey      string
+	S3PathStyle      bool
+	S3SSE            string
+	RenderURL        string
 }
 
 func Load() (Config, error) {
@@ -88,6 +108,26 @@ func Load() (Config, error) {
 		ExportMaxBytes:   envInt64("BOOND_EXPORT_MAX_BYTES", 256<<20),
 		ArchiveMaxBytes:  envInt64("BOOND_ARCHIVE_MAX_BYTES", 70<<20),
 		StoragePath:      env("BOOND_STORAGE_PATH", "./data/media"),
+		SMTPHost:         os.Getenv("BOOND_SMTP_HOST"),
+		SMTPPort:         int(envInt64("BOOND_SMTP_PORT", 0)),
+		SMTPUsername:     os.Getenv("BOOND_SMTP_USERNAME"),
+		SMTPPassword:     os.Getenv("BOOND_SMTP_PASSWORD"),
+		SMTPFrom:         env("BOOND_SMTP_FROM", "Boond <no-reply@localhost>"),
+		SMTPImplicitTLS:  envBool("BOOND_SMTP_IMPLICIT_TLS", false),
+		SMTPStartTLS:     envBool("BOOND_SMTP_STARTTLS", true),
+		AutoBackup:       envBool("BOOND_AUTO_BACKUP", false),
+		BackupInterval:   envDuration("BOOND_BACKUP_INTERVAL", 24*time.Hour),
+		BackupRetention:  int(envInt64("BOOND_BACKUP_RETENTION", 30)),
+		S3Enabled:        envBool("BOOND_S3_ENABLED", false),
+		S3Endpoint:       os.Getenv("BOOND_S3_ENDPOINT"),
+		S3Region:         env("BOOND_S3_REGION", "us-east-1"),
+		S3Bucket:         os.Getenv("BOOND_S3_BUCKET"),
+		S3Prefix:         env("BOOND_S3_PREFIX", "boond-backups"),
+		S3AccessKey:      os.Getenv("BOOND_S3_ACCESS_KEY"),
+		S3SecretKey:      os.Getenv("BOOND_S3_SECRET_KEY"),
+		S3PathStyle:      envBool("BOOND_S3_PATH_STYLE", true),
+		S3SSE:            os.Getenv("BOOND_S3_SSE"),
+		RenderURL:        os.Getenv("BOOND_RENDER_URL"),
 	}
 	cfg.SecureCookies = envBool("BOOND_SECURE_COOKIES", public.Scheme == "https")
 
@@ -115,6 +155,17 @@ func Load() (Config, error) {
 	}
 	if len(cfg.AllowedOrigins) == 0 {
 		return Config{}, errors.New("BOOND_ALLOWED_ORIGINS must not be empty")
+	}
+	if cfg.BackupInterval <= 0 {
+		return Config{}, errors.New("BOOND_BACKUP_INTERVAL must be positive")
+	}
+	if cfg.BackupRetention < 1 {
+		return Config{}, errors.New("BOOND_BACKUP_RETENTION must be at least 1")
+	}
+	if cfg.S3Enabled {
+		if cfg.S3Bucket == "" || cfg.S3AccessKey == "" || cfg.S3SecretKey == "" {
+			return Config{}, errors.New("BOOND_S3_BUCKET, BOOND_S3_ACCESS_KEY, and BOOND_S3_SECRET_KEY are required when S3 is enabled")
+		}
 	}
 	return cfg, nil
 }
