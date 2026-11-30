@@ -56,14 +56,6 @@ func run() error {
 	}
 	defer st.Close()
 
-	// Admin-panel overrides live in PostgreSQL and must be applied before
-	// services are constructed, so a restart is enough to change settings.
-	if settings, err := st.Settings(context.Background()); err == nil && len(settings) > 0 {
-		if overridden, err := config.ApplyEnvOverrides(settings); err == nil {
-			cfg = overridden
-		}
-	}
-
 	switch cmd {
 	case "migrate":
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
@@ -83,6 +75,14 @@ func run() error {
 			cancel()
 			if err != nil {
 				return err
+			}
+		}
+		// Admin-panel overrides live in PostgreSQL and are loaded only after
+		// migrations so a fresh database does not produce a missing-settings
+		// table error before the first startup.
+		if settings, err := st.Settings(context.Background()); err == nil && len(settings) > 0 {
+			if overridden, err := config.ApplyEnvOverrides(settings); err == nil {
+				cfg = overridden
 			}
 		}
 		if err := bootstrap(context.Background(), st, cfg, log); err != nil {
