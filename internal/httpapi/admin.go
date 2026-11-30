@@ -69,6 +69,12 @@ func (s *Server) adminLogin(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/admin/login?error=invalid", http.StatusSeeOther)
 		return
 	}
+	if u.TFA.Enabled {
+		// Complete the normal TFA login in the app, then the existing admin
+		// session is accepted by /admin.
+		http.Redirect(w, r, "/admin/login?error=tfa", http.StatusSeeOther)
+		return
+	}
 	if err := s.issueSession(w, r, u.ID); err != nil {
 		http.Error(w, "could not create session", http.StatusInternalServerError)
 		return
