@@ -128,8 +128,10 @@ func TestIcons8CoverAsset(t *testing.T) {
 	rec = httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "image/svg+xml" ||
+		rec.Header().Get("Cross-Origin-Resource-Policy") != "cross-origin" ||
 		!strings.Contains(rec.Body.String(), "<svg") {
-		t.Fatalf("asset status=%d type=%q body=%s", rec.Code, rec.Header().Get("Content-Type"), rec.Body.String())
+		t.Fatalf("asset status=%d type=%q corp=%q body=%s", rec.Code,
+			rec.Header().Get("Content-Type"), rec.Header().Get("Cross-Origin-Resource-Policy"), rec.Body.String())
 	}
 }
 
