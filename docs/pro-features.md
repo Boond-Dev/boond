@@ -38,6 +38,7 @@ maps each feature to its server behaviour, client gate, and implementation work.
 | Import/export | Free | settings | all formats | parsers/exporters | no |
 | API access | Free | developer settings | OAuth/test tokens | OAuth | no |
 | Cloud backups (Dropbox/GDrive/OneDrive) | Pro | backups cloud tab | endpoints exist; providers optional | OAuth/storage adapters | provider-specific |
+| S3-compatible backups (MinIO/R2/B2/Wasabi) | Pro in Boond | backups/operator config | planned; server-side destination, no user OAuth | S3 adapter, retention, checksums | no |
 | AI suggestions/assistant | Pro | `isPro` + AI config | suggestions are rules-based; assistant removed | 501 for AI chat; `ai_suggestions=true`, `ai_assistant=false` | relabel/remove AI copy |
 | MCP | Pro | MCP docs | **removed** | 501 | no |
 

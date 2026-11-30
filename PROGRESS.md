@@ -15,11 +15,26 @@ specification effort. Update it before each commit. Newest entries go at the top
 
 ## Next
 
-- Make batch create/update/delete transactional and close remaining core edge cases.
-- Add a client-compatibility patch and a conformance run against the official web app.
-- Web archive, reminder push, and social sign-in are deferred fringe work.
-- Resolve the remaining protocol unknowns with a disposable live-account probe.
-- Build the client compatibility patch only after the server passes contract tests.
+Agreed implementation scope:
+
+- automatic backups, retention, and delivery notifications
+- cloud backup destinations: Dropbox, Google Drive, OneDrive, and S3-compatible
+  object storage (MinIO, R2, B2, Wasabi, etc.)
+- duplicate detection and the duplicate filter/count
+- screenshots, local render, and favicon endpoints
+- real email delivery for verification, password recovery, and backup readiness
+
+Explicitly deferred/out of scope:
+
+- reminder push/email delivery
+- browser-rendered full-text/content search
+- broken-link scanning
+- social sign-in / OAuth provider work (planned roadmap, not current priority)
+
+Also remaining before a complete client-conformance run:
+
+- resolve the remaining protocol unknowns with a disposable live-account probe
+- run the official web, extension, desktop, and Android clients against the server
 
 ## Done
 
