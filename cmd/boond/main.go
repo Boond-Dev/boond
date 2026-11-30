@@ -225,7 +225,7 @@ func bootstrap(ctx context.Context, st *store.Store, cfg config.Config, log *slo
 }
 
 func ensureAdmin(ctx context.Context, st *store.Store, cfg config.Config, log *slog.Logger) error {
-	n, err := st.CountAdmins(ctx)
+	n, err := st.AdminCountAdmins(ctx)
 	if err != nil {
 		return err
 	}
@@ -295,7 +295,7 @@ func adminCommand(ctx context.Context, st *store.Store, cfg config.Config) error
 	}
 	switch sub {
 	case "create":
-		n, err := st.CountAdmins(ctx)
+		n, err := st.AdminCountAdmins(ctx)
 		if err != nil {
 			return err
 		}

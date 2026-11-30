@@ -271,7 +271,7 @@ func (s *Store) SetAvatar(ctx context.Context, id int64, avatar string) error {
 
 func (s *Store) CountAdmins(ctx context.Context) (int, error) {
 	var n int
-	err := s.DB.QueryRow(ctx, `SELECT count(*) FROM users WHERE admin=TRUE AND deleted_at IS NULL`).Scan(&n)
+	err := s.DB.QueryRow(ctx, `SELECT count(*) FROM users WHERE is_admin AND deleted_at IS NULL`).Scan(&n)
 	return n, err
 }
 
