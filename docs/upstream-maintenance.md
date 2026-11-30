@@ -5,6 +5,13 @@ The goal is to keep that layer small, path-for-path replaceable, and independent
 the rest of the server so upstream updates never require merging a fork of the whole
 client.
 
+## Extension versioning
+
+Extension versions use `vUpstream-bOurversion`, for example `6.8.6-b0.11`.
+The canonical values live in [`extension/version.json`](../extension/version.json).
+Browser manifests use a numeric equivalent because AMO/Chrome reject arbitrary
+version strings; Chrome exposes the display form through `version_name`.
+
 ## Repository layout
 
 | Path | Role |

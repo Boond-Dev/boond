@@ -4,6 +4,21 @@ Prebuilt Chrome and Firefox extensions, based on the MIT-licensed Raindrop.io
 client. The UI is unchanged except for the server-connection layer. See
 [`LICENSE`](LICENSE) for the MIT notice.
 
+## Versioning
+
+Boond extensions use `vUpstream-bOurversion`:
+
+```text
+6.8.6-b0.11
+```
+
+`6.8.6` is the Boond extension version derived from the upstream client;
+`b0.11` is the Boond release suffix. The source of truth is
+[`version.json`](version.json). Browser manifests require numeric versions, so
+the manifest uses `6.8.6.11`; Chrome exposes `6.8.6-b0.11` as `version_name`.
+Firefox/AMO does not display a separate `version_name`, so its manifest version is
+numeric, but the repository and release artifacts use `6.8.6-b0.11`.
+
 ## How it works
 
 On first install the extension opens a setup page asking for your Boond server URL.

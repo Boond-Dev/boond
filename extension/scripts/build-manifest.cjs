@@ -18,6 +18,14 @@ const emitFile = (name, data) => {
 const { code } = manifest({ vendor, production: true }, { emitFile })
 const json = JSON.parse(code)
 
+// Browser manifests require numeric dot-separated versions. The public
+// Boond version is stored separately in extension/version.json so AMO/Chrome
+// uploads get a new version while the display label uses vUpstream-vOurversion.
+const versionInfo = require(path.resolve(__dirname, '..', 'version.json'))
+json.version = versionInfo.manifest
+if (vendor !== 'firefox')
+    json.version_name = versionInfo.display
+
 // The saved-page indicator needs the active tab URL. Upstream keeps `tabs`
 // optional, but without it the badge map never loads. Make it a required
 // permission so the checkmark works immediately after install/update.
