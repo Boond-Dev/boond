@@ -49,4 +49,3 @@ func TestLoadRejectsInvalidBoolean(t *testing.T) {
 		t.Fatal("accepted invalid boolean")
 	}
 }
-

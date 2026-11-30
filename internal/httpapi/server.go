@@ -595,7 +595,7 @@ func (s *Server) requireUser(w http.ResponseWriter, r *http.Request) (*domain.Us
 	}
 	if viaCookie, _ := r.Context().Value(cookieKey).(bool); !viaCookie {
 		scopes, _ := r.Context().Value(scopeKey).([]string)
-		if !scopeAllows(scopes, r.URL.Path) {
+		if !scopeAllows(scopes, r.URL.Path, r.Method) {
 			s.fail(w, r, domain.NewError(http.StatusForbidden, "insufficient_scope", "OAuth token lacks the required scope"))
 			return nil, false
 		}
@@ -603,12 +603,15 @@ func (s *Server) requireUser(w http.ResponseWriter, r *http.Request) (*domain.Us
 	return u, true
 }
 
-func scopeAllows(scopes []string, apiPath string) bool {
+func scopeAllows(scopes []string, apiPath, method string) bool {
 	if len(scopes) == 0 {
 		return false
 	}
 	for _, scope := range scopes {
-		if scope == "*" || scope == "read" || scope == "write" {
+		if scope == "*" || scope == "write" {
+			return true
+		}
+		if scope == "read" && (method == http.MethodGet || method == http.MethodHead || method == http.MethodOptions) {
 			return true
 		}
 	}

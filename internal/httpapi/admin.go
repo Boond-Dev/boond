@@ -355,10 +355,12 @@ func (s *Server) adminSaveSettings(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			_ = s.store.DeleteSetting(r.Context(), key)
+			s.audit(r, "admin.setting.delete", key, nil)
 			continue
 		}
 		if secret && *value == "__clear__" {
 			_ = s.store.DeleteSetting(r.Context(), key)
+			s.audit(r, "admin.setting.delete", key, nil)
 			continue
 		}
 		stored := *value
@@ -402,19 +404,21 @@ func (s *Server) adminDownloadBackup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	key := fmt.Sprintf("backups/%d/%s/backup.zip", userID, id)
-	var body []byte
+	s.audit(r, "admin.backup.download", id, map[string]any{"user_id": userID})
+	extendWriteDeadline(w, 30*time.Minute)
 	if s.blobs == nil {
 		s.fail(w, r, domain.NotFound("backup not found"))
 		return
 	}
-	if f, _, err := s.blobs.Open(key); err == nil {
+	if f, size, err := s.blobs.Open(key); err == nil {
 		defer f.Close()
-		body, err = io.ReadAll(f)
-		if err != nil {
-			s.fail(w, r, domain.Internal(err))
-			return
-		}
-	} else if s.s3 != nil {
+		w.Header().Set("Content-Type", "application/zip")
+		w.Header().Set("Content-Disposition", `attachment; filename="boond-backup-`+id+`.zip"`)
+		http.ServeContent(w, r, "backup.zip", time.Time{}, io.NewSectionReader(f, 0, size))
+		return
+	}
+	var body []byte
+	if s.s3 != nil {
 		body, err = s.s3.DownloadBackup(r.Context(), userID, id)
 		if err != nil {
 			s.fail(w, r, domain.NotFound("backup not found"))
@@ -447,6 +451,7 @@ func (s *Server) adminDeleteBackup(w http.ResponseWriter, r *http.Request) {
 	if s.s3 != nil {
 		_ = s.s3.DeleteBackup(r.Context(), userID, id)
 	}
+	s.audit(r, "admin.backup.delete", id, map[string]any{"user_id": userID})
 	writeJSON(w, http.StatusOK, map[string]any{"result": true})
 }
 

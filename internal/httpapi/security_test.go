@@ -27,17 +27,23 @@ func TestDoneURIAllowedRejectsObfuscatedRedirects(t *testing.T) {
 }
 
 func TestScopeAllows(t *testing.T) {
-	if scopeAllows(nil, "/v1/raindrops") {
+	if scopeAllows(nil, "/v1/raindrops", http.MethodGet) {
 		t.Fatal("empty scope allowed")
 	}
-	if !scopeAllows([]string{"raindrops"}, "/v1/raindrop/1") {
+	if !scopeAllows([]string{"raindrops"}, "/v1/raindrop/1", http.MethodGet) {
 		t.Fatal("raindrops scope rejected")
 	}
-	if scopeAllows([]string{"raindrops"}, "/v1/collection/1") {
+	if scopeAllows([]string{"raindrops"}, "/v1/collection/1", http.MethodGet) {
 		t.Fatal("wrong scope allowed")
 	}
-	if !scopeAllows([]string{"*"}, "/v1/collection/1") {
+	if !scopeAllows([]string{"*"}, "/v1/collection/1", http.MethodPost) {
 		t.Fatal("wildcard scope rejected")
+	}
+	if scopeAllows([]string{"read"}, "/v1/collection/1", http.MethodPost) {
+		t.Fatal("read scope allowed a write")
+	}
+	if !scopeAllows([]string{"read"}, "/v1/collection/1", http.MethodGet) {
+		t.Fatal("read scope rejected a read")
 	}
 }
 
