@@ -17,9 +17,10 @@ After you enter it:
 The value is stored locally in the extension; no server URL is baked into the image.
 Changing it later requires clearing the extension's storage and reopening setup.
 
-The optional `tabs` permission is requested during setup so the toolbar icon can show
-the blue saved-page checkmark. If it was skipped, use **Enable saved page indicator**
-on the welcome page or grant the permission from the browser’s extension settings.
+The `tabs` permission is included in the manifest so the toolbar icon can show the
+blue saved-page checkmark immediately. On an older build where it was optional, use
+**Enable saved page indicator** on the welcome page or grant the permission from the
+browser’s extension settings.
 
 ## Install unpacked
 
