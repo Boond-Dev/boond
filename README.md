@@ -80,7 +80,7 @@ the Go binary. The full contract and reconstructed architecture live under
 
 ## Releases
 
-The latest release is [`v0.8.0`](https://github.com/driftywinds/boond/releases/tag/v0.8.0).
+The latest release is [`v0.9.0`](https://github.com/driftywinds/boond/releases/tag/v0.9.0).
 It includes the self-hosted server, web client, Firefox extension ZIP, and Chrome
 extension ZIP. Chrome is not published to the Chrome Web Store; use the ZIP from the
 release (load unpacked or repackage for your own distribution).
