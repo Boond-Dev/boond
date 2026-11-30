@@ -60,6 +60,11 @@ https://media.example.com/avatar/32/01J....webp
   avatar/cover image even though the URL works when opened directly. A reverse proxy
   or header preset must not replace it with `same-origin`; Cloudflare also caches the
   old header, so purge the media URL after changing it.
+- Avatar/cover image elements request the media with CORS (`crossOrigin=anonymous`).
+  If a proxy still emits `Cross-Origin-Resource-Policy: same-origin`, a successful
+  CORS response is accepted under COEP, but the media response must keep the
+  `Access-Control-Allow-Origin` header for the web app origin. This is a fallback, not
+  a replacement for fixing the proxy header.
 - Public collection pages may use covers/avatars without auth. Uploaded raindrop files
   require the same access as the raindrop (owner/collaborator/public collection).
 - Never expose archive objects on public pages.
