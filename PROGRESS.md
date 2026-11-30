@@ -13,7 +13,7 @@ specification effort. Update it before each commit. Newest entries go at the top
 - Bundled admin console at `/admin`: users, persisted environment overrides, backup
   management, and `pg_dump`.
 - Web client, Chrome/Firefox extensions, and the `/admin` UI use the Boond dark theme;
-  extension versions use `vUpstream-bOurversion` (`6.8.6-b0.11`).
+  extension versions use `vUpstream-bOurversion` (`6.8.6-b0.12`).
 - Focus is client conformance and the remaining external-provider integrations.
 
 ## Next
@@ -36,7 +36,7 @@ Explicitly deferred/out of scope:
 
 - 2026-11-30: Bundled `/admin`, automatic/S3 backups, duplicate detection, SMTP,
   favicon/render, lossless backups, admin `pg_dump`, and `v0.12.0`.
-- 2026-11-30: Published `v0.11.0` extensions with `6.8.6-b0.11` versioning.
+- 2026-11-30: Published `v0.15.0` with `6.8.6-b0.12` extensions, per-user S3 backups, and `v0.15.0`/`latest` server and web images.
 - 2026-11-29: Implemented `cmd/boond` (`serve`, `migrate`, `version`) and the first
   PostgreSQL-backed API slice with integration tests.
 - 2026-11-29: Initialized the repository on branch `main`.
@@ -90,7 +90,7 @@ healthcheck/doctor, and stricter config parsing.
 - Added duplicate detection/backfill, SMTP delivery, favicon/render endpoints, and
   the lossless `boond.backup.v1` manifest.
 - Added default hover buttons and the corrected import-processing banner.
-- Published the `v0.11.0` extension release using `6.8.6-b0.11`; tagged `v0.12.0`
+- Published `v0.15.0` with `6.8.6-b0.12` extensions; server/web images tagged `v0.15.0` and `latest`
   for the admin/backup image build.
 
 ### 2026-11-30 — Backups, email, duplicates, media metadata, S3
@@ -434,4 +434,5 @@ healthcheck/doctor, and stricter config parsing.
   testing plan's module/route assumptions.
 - Added `research/client-call-sites.md` with all 83 web/Android call sites plus hidden
   extension/desktop calls.
+
 

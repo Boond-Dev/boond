@@ -83,7 +83,7 @@ the Go binary. The full contract and reconstructed architecture live under
 
 ## Releases
 
-The latest extension release is [`v0.11.0`](https://github.com/boond-dev/server/releases/tag/v0.11.0). The server/admin image is tagged [`v0.12.0`](https://github.com/boond-dev/server/tree/v0.12.0).
+The latest release is [`v0.15.0`](https://github.com/boond-dev/server/releases/tag/v0.15.0), including the `6.8.6-b0.12` extensions and the `v0.15.0` server/web images.
 It includes the self-hosted server, web client, Firefox extension ZIP, and Chrome
 extension ZIP. Chrome is not published to the Chrome Web Store; use the ZIP from the
 release (load unpacked or repackage for your own distribution).
