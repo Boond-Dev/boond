@@ -9,10 +9,11 @@ const CollectionIcon = React.memo(({ _id, cover, active, loading })=>{
 		return <Preloader />
 
 	if (cover && cover[0]) {
-		// Icons8 covers are served by the API on a different origin. The web
-		// app runs with COEP, so the image must opt into a CORS request.
-		const iconCover = /\/icons\/cover\//.test(cover[0])
-		return <img src={cover[0]} crossOrigin={iconCover ? 'anonymous' : undefined} alt='★' />
+		// API-hosted covers (uploaded media and icon assets) live on a
+		// different origin from the web app. The app runs with COEP, so these
+		// images must opt into a CORS request; external cover URLs must not.
+		const corsCover = /\/media\/|\/icons\/cover\//.test(cover[0])
+		return <img src={cover[0]} crossOrigin={corsCover ? 'anonymous' : undefined} alt='★' />
 	}
 
 	var name = '', prefix = (active ? '_active' : '')
