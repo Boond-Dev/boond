@@ -1,20 +1,22 @@
 # Boond
 
+<p align="center"><img src="assets/boond-logo.svg" alt="Boond" width="160" height="160"></p>
+
 > **Proof of concept.** Boond is deployable and useful for testing, but it is not
 > production-ready. Expect breaking changes and bugs. Nothing here comes with any
 > guarantee of data safety, uptime, security, or production suitability. Back up your
 > database and media before using it.
 
-**Boond** (Hindi: *बूँद*, "drop") is a clean-room, self-hostable reimplementation of the
-Raindrop.io server, written in Go.
+**Boond** (Hindi: *बूँद*, "drop") is a clean-room, self-hostable bookmark server,
+written in Go.
 
 The purpose of this repository is to specify the server precisely enough that:
 
 1. the core server can be implemented in Go without guessing at wire behaviour;
-2. existing Raindrop.io web, browser-extension, desktop, and Android clients can be
-   pointed at a Boond instance with a small compatibility layer;
-3. all former Raindrop.io **Pro** features except AI/ML integrations are available to
-   every user for free on a self-hosted instance.
+2. existing Raindrop.io-compatible web, browser-extension, desktop, and Android
+   clients can be pointed at a Boond instance with a small compatibility layer;
+3. all former **Pro** features except AI/ML integrations are available to every user
+   for free on a self-hosted instance.
 
 The repository contains the completed reverse-engineering specification, the Go
 server, and a separately built web client. The client is an unofficial,
@@ -37,6 +39,7 @@ the Go binary. The full contract and reconstructed architecture live under
 | [`web/`](web/) | Prebuilt self-hosted web client, connection overrides, Caddy example |
 | [`extension/`](extension/) | Prebuilt Chrome/Firefox extensions with first-run server URL setup |
 | [`docs/upstream-maintenance.md`](docs/upstream-maintenance.md) | Overlay layout, upgrade runbook, and client compatibility invariants |
+| [`branding/`](branding/README.md) | Canonical logos, generated icon assets, and the upstream rebranding patch |
 | [`docs/`](docs/README.md) | Detailed chapters that make up the specification |
 | [`docs/architecture.md`](docs/architecture.md) | Reconstructed Raindrop.io architecture + Boond target design |
 | [`docs/api-reference.md`](docs/api-reference.md) | Endpoint-by-endpoint wire contract |

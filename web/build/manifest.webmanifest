@@ -1,20 +1,20 @@
 {
   "icons": [
     {
-      "src": "/assets/icon_512x512.519be4343f3573c0ad8f3b8b09564827.png",
+      "src": "/assets/icon_512x512.4405f9561be5bf52cd7404380217e2ab.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
     },
     {
-      "src": "/assets/icon_512x512.fb6fceee7da1f79f22748ea7eb6d9cf5.png",
+      "src": "/assets/icon_512x512.a500812000b256d3628a00213220da84.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     }
   ],
-  "name": "Raindrop.io",
-  "short_name": "Raindrop",
+  "name": "Boond",
+  "short_name": "Boond",
   "orientation": "any",
   "display": "standalone",
   "start_url": "/",

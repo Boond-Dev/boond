@@ -18,6 +18,14 @@ const emitFile = (name, data) => {
 const { code } = manifest({ vendor, production: true }, { emitFile })
 const json = JSON.parse(code)
 
+// Store/install icons use the dedicated extension icon, not the project logo
+// used by the web app. Overwrite the upstream-emitted brand icons in place so
+// both browsers keep their existing manifest paths.
+for (const size of ['16', '32', '48', '128']) {
+    const source = path.join(appDir, 'src/assets/target/extension', `icon_${size}.png`)
+    fs.writeFileSync(path.join(outDir, 'assets', `icon_${size}.png`), fs.readFileSync(source))
+}
+
 // This is a separate, self-hosted-compatible client, not the upstream product.
 // Use the project name and homepage in store listings.
 json.name = 'Boond'

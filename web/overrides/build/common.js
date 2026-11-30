@@ -121,7 +121,7 @@ module.exports = ({ production, filename='[name].[contenthash]', sentry={} }, { 
 
 		//HTML
 		new HtmlWebpackPlugin({
-			title: 'Raindrop.io',
+			title: 'Boond',
 			template: './index.ejs',
 			scriptLoading: 'blocking',
 			inject: 'body',

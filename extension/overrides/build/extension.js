@@ -64,7 +64,7 @@ module.exports = (env={}, args={}) => {
 
             plugins: [
                 new HtmlWebpackPlugin({
-                    title: 'Raindrop.io',
+                    title: 'Boond',
                     template: './index.ejs',
                     filename: 'sidepanel.html',
                     scriptLoading: 'blocking',

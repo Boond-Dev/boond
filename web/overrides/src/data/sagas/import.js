@@ -75,7 +75,7 @@ function* process(items, parentId) {
 
 	//process each
 	for(const { title='', folders=[], bookmarks=[] } of items||file.items){
-		// Raindrop exports its system Unsorted folder as a normal root folder.
+		// Boond exports its system Unsorted folder as a normal root folder.
 		// Keep those bookmarks in the system Unsorted collection instead of
 		// creating a visible "Unsorted" collection.
 		const isSystemUnsorted = !parentId && String(title).trim().toLowerCase() === 'unsorted'

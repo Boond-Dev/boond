@@ -17,6 +17,7 @@ client.
 | `extension/chrome`, `extension/firefox` | Generated store artifacts. Do not hand-edit. |
 | `internal/httpapi` | Boond API implementation; independent of the clients. |
 | `internal/icons` | Boond-owned collection icon catalog; independent of the clients. |
+| `branding/` | Canonical Boond logo/extension icon and the rebranding patch |
 
 The upstream client is used as a **base**, not a fork. Boond’s changes are complete
 replacement files copied over it before building. That keeps upstream updates to a
@@ -62,6 +63,16 @@ These do not touch upstream client code at all:
    cp -R /path/to/boond/web/overrides/. .
    cp -R /path/to/boond/extension/overrides/. .
    ```
+
+   Branding is part of those overlays. If upstream adds new visible brand strings,
+   run the rebranding patch as well:
+
+   ```powershell
+   powershell -File /path/to/boond/branding/apply-branding.ps1 -AppDir /tmp/raindrop-app
+   ```
+
+   See [`branding/README.md`](../branding/README.md) for the logo/extension-icon
+   split and the warning not to ship `assets/boond.svg`.
 
 4. Review upstream changes touching the files listed above:
 

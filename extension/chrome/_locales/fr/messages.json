@@ -32,7 +32,7 @@
     "description": ""
   },
   "openRaindrop": {
-    "message": "Ouvrir le site Raindrop.io",
+    "message": "Ouvrir le site Boond",
     "description": ""
   },
   "openSidePanel": {
@@ -44,7 +44,7 @@
     "description": ""
   },
   "in": {
-    "message": "dans Raindrop.io",
+    "message": "dans Boond",
     "description": ""
   },
   "settings": {

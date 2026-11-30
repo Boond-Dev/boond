@@ -32,7 +32,7 @@
     "description": ""
   },
   "openRaindrop": {
-    "message": "Raindrop.ioウェブサイトを開く",
+    "message": "Boondウェブサイトを開く",
     "description": ""
   },
   "openSidePanel": {
@@ -44,7 +44,7 @@
     "description": ""
   },
   "in": {
-    "message": "Raindrop.ioで",
+    "message": "Boondで",
     "description": ""
   },
   "settings": {

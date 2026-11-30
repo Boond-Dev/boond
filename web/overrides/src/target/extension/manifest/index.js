@@ -1,0 +1,187 @@
+const fs = require('fs')
+const locales = require('./locales')
+
+function file({ emitFile }, filename) {
+	const name = 'assets/'+filename.split('/').pop()
+	emitFile(name, fs.readFileSync(`${__dirname}/${filename}`))
+	return name
+}
+
+module.exports = ({ vendor, production=false }, l) => {
+	const { version } = JSON.parse(fs.readFileSync(`${__dirname}/../../../../package.json`, 'utf-8'))
+
+	//locales generation
+	locales(l)
+
+	const json = {
+		manifest_version:3,
+
+		//internal version bigger
+		version:		version.replace(/^5/, '6'),
+		//showed for user (ignored in firefox)
+		...(vendor != 'firefox' ? {
+			version_name:	version,
+		} : {}),
+
+		name:			'Boond'+(!production?' (Dev)':''),
+		description:	'__MSG_appDesc__',
+		homepage_url:	'https://app.raindrop.io',
+		author:			'Mussabekov Rustem',
+		short_name:		'Boond',
+		default_locale:	'en',
+
+		...(vendor=='firefox' ? {
+			browser_specific_settings: {
+				gecko: {
+					id: 'jid0-adyhmvsP91nUO8pRv0Mn2VKeB84@jetpack'
+				}
+			},
+		} : {}),
+
+		icons: {
+			16: file(l, '../../../assets/brand/icon_16.png'),
+			32: file(l, '../../../assets/brand/icon_32.png'),
+			48: file(l, '../../../assets/brand/icon_48.png'),
+			128: file(l, '../../../assets/brand/icon_128.png')
+		},
+
+		background: (
+			(vendor == 'firefox' || vendor.startsWith('safari')) ? {
+				scripts: ['background.js'],
+				...(vendor.startsWith('safari') ? {
+					persistent: false
+				} : {})
+			} : {
+				service_worker: 'background.js'
+			}
+		),
+
+		action: {
+			default_popup: 'index.html?action',
+			
+			default_icon: vendor == 'firefox' ?
+				//firefox
+				file(l, '../../../assets/target/extension/action.svg') :
+				{
+					//chrome based icon
+					...(vendor == 'chrome' || vendor == 'edge' || vendor == 'opera' ? {
+						16: file(l, '../../../assets/target/extension/action_chrome_16.png'),
+						24: file(l, '../../../assets/target/extension/action_chrome_24.png'),
+						32: file(l, '../../../assets/target/extension/action_chrome_32.png')
+					} : {}),
+					//safari icon
+					...(vendor.startsWith('safari') ? {
+						16: file(l, '../../../assets/target/extension/action_safari_16.png'),
+						19: file(l, '../../../assets/target/extension/action_safari_19.png'),
+						32: file(l, '../../../assets/target/extension/action_safari_32.png'),
+						38: file(l, '../../../assets/target/extension/action_safari_38.png')
+					} : {})
+				},
+
+			...(vendor == 'firefox' ? {
+				default_area: 'navbar'
+			} : {})
+		},
+
+		permissions: [
+			'contextMenus',
+			'activeTab',
+			'scripting',
+			'storage',
+			...(vendor == 'chrome' || vendor == 'edge' ? ['sidePanel'] : []),
+			...(vendor == 'safari-ios' ? ['tabs'] : []),
+
+			//fix safari profiles cookies
+			...(vendor.startsWith('safari') ? ['nativeMessaging', 'cookies', 'declarativeNetRequestWithHostAccess'] : [])
+		],
+		
+		optional_permissions: [
+			...(vendor != 'safari-ios' ? ['tabs'] : []),
+		],
+
+		host_permissions: [
+			...(!production ? ['http://localhost:3000/*'] : []),
+
+			//fix firefox cookie protection
+			...(vendor == 'firefox' ? ['*://api.raindrop.io/*'] : []),
+		],
+
+		optional_host_permissions: [
+			'*://*/*'
+		],
+
+		omnibox: {
+			keyword: 'rd'
+		},
+
+		// chrome_settings_overrides: {
+		// 	search_provider: {
+		// 		name: 'Boond',
+		// 		is_default: false,
+		// 		encoding: 'utf-8',
+		// 		search_url: 'https://app.raindrop.io/my/0/{searchTerms}',
+		// 		keyword: 'rd',
+		// 		favicon_url: file(l, '../../../assets/brand/favicon.ico')
+		// 	}
+		// },
+
+		commands: {
+			...(vendor != 'safari' ? {
+				_execute_action: {
+				}
+			} : {}),
+
+			save_page: {
+				suggested_key: (vendor == 'chrome' || vendor == 'safari') ? {
+					default: 'Ctrl+Shift+S'
+				} : {
+					default: 'Alt+X',
+					mac: 'MacCtrl+X'
+				},
+				description: '__MSG_savePageOrHighlight__'
+			},
+			
+			open_raindrop_web: {
+				description: '__MSG_openRaindrop__'
+			},
+
+			...(vendor == 'chrome' || vendor == 'edge' ? {
+				execute_side_panel: {
+					suggested_key: {
+						default: 'Ctrl+Period'
+					},
+					description: '__MSG_openSidePanel__'
+				}
+			}: {}),
+
+			...(vendor == 'firefox' || vendor == 'opera' ? {
+				_execute_sidebar_action: {
+					suggested_key: {
+						default: 'Ctrl+Period'
+					},
+					description: '__MSG_openSidePanel__'
+				}
+			}: {}),
+		},
+
+		//sidebar
+		...(vendor == 'chrome' || vendor == 'edge' ? {
+			side_panel: {
+				default_path: 'sidepanel.html'
+			}
+		} : {}),
+
+		...(vendor == 'firefox' || vendor == 'opera' ? {
+			sidebar_action: {
+				default_panel: 'sidepanel.html',
+				default_icon: file(l, '../../../assets/target/extension/action.svg'),
+				...(vendor == 'firefox' ? {
+					browser_style: false,
+					open_at_install: false
+				} : {})
+			}
+		}: {})
+	}
+
+	return { code: JSON.stringify(json, null, 2) };
+}

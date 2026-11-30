@@ -32,7 +32,7 @@
     "description": ""
   },
   "openRaindrop": {
-    "message": "開啟Raindrop.io網站",
+    "message": "開啟Boond網站",
     "description": ""
   },
   "openSidePanel": {
@@ -44,7 +44,7 @@
     "description": ""
   },
   "in": {
-    "message": "在Raindrop.io中",
+    "message": "在Boond中",
     "description": ""
   },
   "settings": {
