@@ -182,5 +182,5 @@ const adminLoginHTML = `<!doctype html>
     <button class="primary" type="submit" style="width:100%;margin-top:14px">Sign in</button>
   </form>
 </div></div>
-<script>if(location.search.indexOf('error=')>=0)document.getElementById('err').style.display='block';</script>
+<script>(function(){var q=new URLSearchParams(location.search),e=q.get('error');if(!e)return;var el=document.getElementById('err');if(e==='notadmin')el.textContent='That session is not an administrator. Sign in with an admin account.';else if(e==='tfa')el.textContent='This admin has 2FA enabled. Sign in through the main app first, then open /admin.';el.style.display='block'})();</script>
 </body></html>`

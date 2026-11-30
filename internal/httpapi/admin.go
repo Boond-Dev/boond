@@ -42,7 +42,10 @@ func (s *Server) adminIndex(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !u.Admin {
-		http.Error(w, "403 forbidden", http.StatusForbidden)
+		// A normal user may already have a session cookie. Send them to the
+		// admin login instead of showing a bare 403, so they can authenticate
+		// with an administrator account and replace that session.
+		http.Redirect(w, r, "/admin/login?error=notadmin", http.StatusSeeOther)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
