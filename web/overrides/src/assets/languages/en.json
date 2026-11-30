@@ -185,8 +185,8 @@
   "position": "position",
   "left": "Left",
   "right": "Right",
-  "importIsProcessing": "But we need a little more time to show all your bookmarks properly.",
-  "importIsProcessingDD": "But you can already use Boond. Customize the look of each collection, add new members, reorganize or save new bookmarks.",
+  "importIsProcessing": "We're still preparing your bookmarks. They'll appear here shortly.",
+  "importIsProcessingDD": "You can start using Boond now: customize collections, add members, reorganize bookmarks, or save new ones.",
   "continue": "Continue",
   "broken": "Broken",
   "found": "Found",
@@ -440,3 +440,4 @@
   "shareExtension": "Share extension",
   "changeLaterInSettings": "You can change these options later in settings"
 }
+
