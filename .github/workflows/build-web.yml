@@ -29,6 +29,7 @@ jobs:
 
     steps:
       - name: Checkout repository
+        # v7.0.1
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
@@ -123,4 +124,5 @@ jobs:
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "### Built Tags:" >> "$GITHUB_STEP_SUMMARY"
           echo "${{ steps.meta.outputs.tags }}" | tr ',' '\n' | sed 's/^/- /' >> "$GITHUB_STEP_SUMMARY"
+
 

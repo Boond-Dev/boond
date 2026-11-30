@@ -21,10 +21,14 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - name: Checkout repository
+        # v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@v7
+      - name: Set up Go
+        # v7.1.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
         with:
           go-version: '1.27.x'
           cache: true
@@ -50,7 +54,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        # v4 branch commit - pinned so a mutable tag cannot change the code.
+        # v7.0.1 - pinned so a mutable tag cannot change the code.
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
@@ -169,4 +173,5 @@ jobs:
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "### Built Tags:" >> "$GITHUB_STEP_SUMMARY"
           echo "${{ steps.meta.outputs.tags }}" | tr ',' '\n' | sed 's/^/- /' >> "$GITHUB_STEP_SUMMARY"
+
 
