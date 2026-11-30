@@ -3,6 +3,7 @@ package httpapi
 import (
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/boond-dev/server/internal/domain"
@@ -267,7 +268,30 @@ func (s *Server) covers(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, domain.Internal(err))
 		return
 	}
+	base := strings.TrimRight(s.cfg.APIURL.String(), "/")
+	for gi := range items {
+		for ii := range items[gi].Icons {
+			if items[gi].Icons[ii].Asset != "" {
+				items[gi].Icons[ii].PNG = base + "/v1/icons/cover/" +
+					url.PathEscape(items[gi].Icons[ii].Pack) + "/" +
+					url.PathEscape(items[gi].Icons[ii].Key)
+			}
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"result": true, "items": items})
+}
+
+func (s *Server) iconCover(w http.ResponseWriter, r *http.Request) {
+	data, contentType, ok := icons.Asset(pathParam(r, "pack"), pathParam(r, "key"))
+	if !ok {
+		s.fail(w, r, domain.NotFound("icon not found"))
+		return
+	}
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
+	_, _ = w.Write(data)
 }
 
 func (s *Server) iconFont(w http.ResponseWriter, r *http.Request) {

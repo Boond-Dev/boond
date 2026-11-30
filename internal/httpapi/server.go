@@ -175,6 +175,7 @@ func (s *Server) apiRoutes(r chi.Router) {
 	r.Get("/highlights", s.highlightsList)
 	r.Get("/highlights/{collectionId}", s.highlightsList)
 	r.Get("/icons/font/{pack}", s.iconFont)
+	r.Get("/icons/cover/{pack}/{key}", s.iconCover)
 	r.HandleFunc("/ai/*", func(w http.ResponseWriter, r *http.Request) { s.aiNotImplemented(w) })
 }
 

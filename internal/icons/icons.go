@@ -8,7 +8,7 @@ import (
 	"sync"
 )
 
-//go:embed assets/*.manifest.json assets/*.woff2
+//go:embed assets/*.manifest.json assets/*.woff2 assets/i8/*.svg
 var assets embed.FS
 
 type Icon struct {
@@ -16,7 +16,9 @@ type Icon struct {
 	Pack  string   `json:"pack"`
 	Title string   `json:"title"`
 	Glyph string   `json:"glyph"`
+	PNG   string   `json:"png,omitempty"`
 	Terms []string `json:"terms,omitempty"`
+	Asset string   `json:"-"`
 }
 
 type Group struct {
@@ -26,6 +28,7 @@ type Group struct {
 
 type manifestEntry struct {
 	Glyph string   `json:"glyph"`
+	File  string   `json:"file"`
 	Terms []string `json:"terms"`
 }
 
@@ -38,7 +41,7 @@ var (
 		"sh": "selfh.st Icons", "dev": "Devicon", "di": "Dashboard Icons",
 		"mat": "Material Icon Theme", "fl": "Fluent Emoji",
 		"fs": "Fluent UI System", "fc": "Flat Color Icons",
-		"si": "Simple Icons", "ex": "Extra Icons",
+		"si": "Simple Icons", "ex": "Extra Icons", "i8": "Icons8 Flat Color",
 	}
 )
 
@@ -73,7 +76,7 @@ func load() {
 			if len(m.Terms) > 0 {
 				title = m.Terms[0]
 			}
-			icon := Icon{Key: key, Pack: pack, Title: title, Glyph: m.Glyph, Terms: m.Terms}
+			icon := Icon{Key: key, Pack: pack, Title: title, Glyph: m.Glyph, Terms: m.Terms, Asset: m.File}
 			byKey[key] = icon
 			byPack[pack] = append(byPack[pack], icon)
 		}
@@ -95,7 +98,7 @@ func Search(query string, limit int) ([]Group, error) {
 	}
 	query = strings.ToLower(strings.TrimSpace(query))
 	if query == "" {
-		return []Group{}, nil
+		return featured(), nil
 	}
 	type scored struct {
 		icon  Icon
@@ -156,6 +159,38 @@ func Search(query string, limit int) ([]Group, error) {
 		out = append(out, Group{Title: title, Icons: groups[pack]})
 	}
 	return out, nil
+}
+
+func featured() []Group {
+	once.Do(load)
+	keys := []string{
+		"i8-home", "i8-bookmark", "i8-folder", "i8-opened_folder",
+		"i8-like", "i8-idea", "i8-settings", "i8-camera",
+		"i8-music", "i8-video_file", "i8-link", "i8-lock",
+		"i8-shop", "i8-reading_ebook", "i8-address_book", "i8-calendar",
+		"i8-globe", "i8-search",
+	}
+	out := make([]Icon, 0, len(keys))
+	for _, key := range keys {
+		if icon, ok := byKey[key]; ok {
+			out = append(out, icon)
+		}
+	}
+	return []Group{{Title: packName["i8"], Icons: out}}
+}
+
+// Asset returns a bundled image for a manifest entry that does not use a font
+// glyph, along with its content type.
+func Asset(pack, key string) ([]byte, string, bool) {
+	icon, ok := all()[key]
+	if !ok || icon.Pack != strings.ToLower(strings.TrimSpace(pack)) || icon.Asset == "" {
+		return nil, "", false
+	}
+	data, err := assets.ReadFile("assets/" + icon.Asset)
+	if err != nil {
+		return nil, "", false
+	}
+	return data, "image/svg+xml", true
 }
 
 func countIcons(groups map[string][]Icon) int {

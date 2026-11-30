@@ -114,6 +114,25 @@ func TestCoversArePublic(t *testing.T) {
 	}
 }
 
+func TestIcons8CoverAsset(t *testing.T) {
+	s := testServer(t)
+	req := httptest.NewRequest(http.MethodGet, "/v1/collections/covers?q=bookmark", nil)
+	rec := httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "i8-bookmark") ||
+		!strings.Contains(rec.Body.String(), "/v1/icons/cover/i8/i8-bookmark") {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+
+	req = httptest.NewRequest(http.MethodGet, "/v1/icons/cover/i8/i8-bookmark", nil)
+	rec = httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "image/svg+xml" ||
+		!strings.Contains(rec.Body.String(), "<svg") {
+		t.Fatalf("asset status=%d type=%q body=%s", rec.Code, rec.Header().Get("Content-Type"), rec.Body.String())
+	}
+}
+
 func TestAIRejected(t *testing.T) {
 	s := testServer(t)
 	req := httptest.NewRequest(http.MethodPost, "/rest/v2/ai/mcp", nil)
