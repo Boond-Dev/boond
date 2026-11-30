@@ -613,6 +613,25 @@ func TestIntegrationNestedSharingAndTags(t *testing.T) {
 
 func boolptr(v bool) *bool { return &v }
 
+func TestIntegrationAdminCounting(t *testing.T) {
+	st := testStore(t)
+	ctx := context.Background()
+	hash, _ := auth.HashPassword("password123")
+	u, err := st.CreateUser(ctx, "countadmin", "countadmin@example.com", "Count Admin", hash, 100<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, err := st.CountAdmins(ctx); err != nil || n != 0 {
+		t.Fatalf("initial count=%d err=%v", n, err)
+	}
+	if err := st.SetAdmin(ctx, u.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := st.CountAdmins(ctx); err != nil || n != 1 {
+		t.Fatalf("count=%d err=%v", n, err)
+	}
+}
+
 func TestIntegrationDeleteCollectionTrashesItems(t *testing.T) {
 	st := testStore(t)
 	ctx := context.Background()
