@@ -14,7 +14,12 @@ RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath \
     -o /out/boond ./cmd/boond && \
     mkdir -p /out/data
 
-FROM gcr.io/distroless/static-debian12:nonroot
+# Alpine is used instead of a distroless base so the admin console can run
+# pg_dump for on-demand database archives.
+FROM alpine:3.20
+RUN apk add --no-cache ca-certificates postgresql-client \
+    && addgroup -g 65532 -S nonroot \
+    && adduser -u 65532 -S -G nonroot -h /data nonroot
 COPY --from=build /out/boond /usr/local/bin/boond
 COPY --from=build --chown=nonroot:nonroot /out/data /data
 USER nonroot:nonroot

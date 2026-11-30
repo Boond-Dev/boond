@@ -14,6 +14,7 @@ chapter explicitly labels a section "inference" or "open question".
 | [`search.md`](search.md) | Query grammar, ranking, filters, duplicate detection |
 | [`import-export.md`](import-export.md) | Import formats, parsers, exports, backups |
 | [`backup-format.md`](backup-format.md) | Lossless Boond backup ZIP/JSON/HTML format and restore rules |
+| [`admin.md`](admin.md) | Bundled admin console, default admin account, env overrides, and dumps |
 | [`sharing-public.md`](sharing-public.md) | Collaborators, invite links, public pages, RSS |
 | [`pro-features.md`](pro-features.md) | Every non-AI Pro feature and its free-Boond behaviour |
 | [`client-compatibility.md`](client-compatibility.md) | Host/path/cookie patching plan for all clients |

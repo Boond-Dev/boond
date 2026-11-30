@@ -198,6 +198,36 @@ func TestIntegrationHTTPDuplicateDetection(t *testing.T) {
 	}
 }
 
+func TestIntegrationHTTPAdminPanel(t *testing.T) {
+	ts, st := integrationServer(t)
+	hash, _ := auth.HashPassword("adminpass123")
+	u, err := st.CreateUser(context.Background(), "admin", "admin@example.com", "Admin", hash, 100<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetAdmin(context.Background(), u.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	c := newClient(t, ts.URL)
+	form := url.Values{"email": {"admin"}, "password": {"adminpass123"}}
+	req, _ := http.NewRequest(http.MethodPost, ts.URL+"/admin/login", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Origin", "http://localhost:8080")
+	res, err := c.http.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if res.StatusCode != http.StatusOK || !strings.Contains(string(body), "Boond Admin") {
+		t.Fatalf("admin login status=%d body=%s", res.StatusCode, body)
+	}
+	list := c.do("GET", "/admin/api/users", nil, http.StatusOK)
+	if len(list["items"].([]any)) != 1 {
+		t.Fatalf("admin users=%+v", list)
+	}
+}
+
 func TestIntegrationHTTPSharingPublic(t *testing.T) {
 	ts, st := integrationServer(t)
 	hash, _ := auth.HashPassword("password123")

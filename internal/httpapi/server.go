@@ -120,6 +120,7 @@ func (s *Server) routes() http.Handler {
 	r.Get("/{username}/{slug}", s.publicCollection)
 	r.Get("/{slug}", s.publicCollectionHost)
 
+	r.Route("/admin", s.adminRoutes)
 	r.Route("/v1", s.apiRoutes)
 	r.Route("/rest/v1", s.apiRoutes)
 	r.NotFound(func(w http.ResponseWriter, r *http.Request) {

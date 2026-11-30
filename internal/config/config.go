@@ -41,6 +41,9 @@ type Config struct {
 	ExportMaxBytes   int64
 	ArchiveMaxBytes  int64
 	StoragePath      string
+	AdminUser        string
+	AdminEmail       string
+	AdminPassword    string
 	SMTPHost         string
 	SMTPPort         int
 	SMTPUsername     string
@@ -108,6 +111,9 @@ func Load() (Config, error) {
 		ExportMaxBytes:   envInt64("BOOND_EXPORT_MAX_BYTES", 256<<20),
 		ArchiveMaxBytes:  envInt64("BOOND_ARCHIVE_MAX_BYTES", 70<<20),
 		StoragePath:      env("BOOND_STORAGE_PATH", "./data/media"),
+		AdminUser:        env("BOOND_ADMIN_USER", "admin"),
+		AdminEmail:       env("BOOND_ADMIN_EMAIL", "admin@localhost"),
+		AdminPassword:    os.Getenv("BOOND_ADMIN_PASSWORD"),
 		SMTPHost:         os.Getenv("BOOND_SMTP_HOST"),
 		SMTPPort:         int(envInt64("BOOND_SMTP_PORT", 0)),
 		SMTPUsername:     os.Getenv("BOOND_SMTP_USERNAME"),
@@ -226,6 +232,48 @@ func envList(key string, def []string) []string {
 		}
 	}
 	return out
+}
+
+// EditableEnv is the allowlist exposed by the admin settings tab. Values are
+// persisted in the settings table and applied to os.Environ before config.Load
+// on the next server start.
+var EditableEnv = []string{
+	"BOOND_PUBLIC_URL", "BOOND_API_URL", "BOOND_APP_URL", "BOOND_MEDIA_URL",
+	"BOOND_PUBLIC_PAGE_BASE", "BOOND_PUBLIC_PAGE_DOMAIN", "BOOND_APP_HOST",
+	"BOOND_ALLOWED_ORIGINS", "BOOND_JWT_DONE_URIS",
+	"BOOND_COOKIE_NAME", "BOOND_COOKIE_DOMAIN", "BOOND_COOKIE_SAMESITE",
+	"BOOND_SESSION_TTL", "BOOND_SECURE_COOKIES", "BOOND_AUTO_CONFIRM_EMAIL",
+	"BOOND_MAX_BODY_BYTES", "BOOND_MAX_UPLOAD_BYTES", "BOOND_USER_QUOTA_BYTES",
+	"BOOND_RATE_LIMIT_PER_MIN", "BOOND_LINKS_MAX_BYTES", "BOOND_EXPORT_MAX_BYTES",
+	"BOOND_ARCHIVE_MAX_BYTES", "BOOND_STORAGE_PATH",
+	"BOOND_SMTP_HOST", "BOOND_SMTP_PORT", "BOOND_SMTP_USERNAME",
+	"BOOND_SMTP_PASSWORD", "BOOND_SMTP_FROM", "BOOND_SMTP_STARTTLS",
+	"BOOND_SMTP_IMPLICIT_TLS", "BOOND_AUTO_BACKUP", "BOOND_BACKUP_INTERVAL",
+	"BOOND_BACKUP_RETENTION", "BOOND_S3_ENABLED", "BOOND_S3_ENDPOINT",
+	"BOOND_S3_REGION", "BOOND_S3_BUCKET", "BOOND_S3_PREFIX", "BOOND_S3_ACCESS_KEY",
+	"BOOND_S3_SECRET_KEY", "BOOND_S3_PATH_STYLE", "BOOND_S3_SSE", "BOOND_RENDER_URL",
+}
+
+var editableEnvSet = func() map[string]bool {
+	m := map[string]bool{}
+	for _, key := range EditableEnv {
+		m[key] = true
+	}
+	return m
+}()
+
+func IsEditableEnv(key string) bool { return editableEnvSet[key] }
+
+// ApplyEnvOverrides applies persisted admin settings over process env values and
+// reloads the configuration. The caller should run this immediately after the
+// store is opened and before constructing HTTP services.
+func ApplyEnvOverrides(settings map[string]string) (Config, error) {
+	for key, value := range settings {
+		if IsEditableEnv(key) {
+			_ = os.Setenv(key, value)
+		}
+	}
+	return Load()
 }
 
 func RandomSecret() string {

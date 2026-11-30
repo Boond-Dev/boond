@@ -56,6 +56,14 @@ func run() error {
 	}
 	defer st.Close()
 
+	// Admin-panel overrides live in PostgreSQL and must be applied before
+	// services are constructed, so a restart is enough to change settings.
+	if settings, err := st.Settings(context.Background()); err == nil && len(settings) > 0 {
+		if overridden, err := config.ApplyEnvOverrides(settings); err == nil {
+			cfg = overridden
+		}
+	}
+
 	switch cmd {
 	case "migrate":
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
@@ -78,6 +86,9 @@ func run() error {
 			}
 		}
 		if err := bootstrap(context.Background(), st, cfg, log); err != nil {
+			return err
+		}
+		if err := ensureAdmin(context.Background(), st, cfg, log); err != nil {
 			return err
 		}
 		go reminderLoop(context.Background(), st, log)
@@ -114,6 +125,51 @@ func bootstrap(ctx context.Context, st *store.Store, cfg config.Config, log *slo
 		_ = st.SetEmailConfirmed(ctx, user.ID)
 	}
 	log.Info("bootstrap user created", "user_id", user.ID, "username", user.Name)
+	return nil
+}
+
+func ensureAdmin(ctx context.Context, st *store.Store, cfg config.Config, log *slog.Logger) error {
+	user, err := st.GetUserByUsername(ctx, cfg.AdminUser)
+	if err == nil {
+		if !user.Admin {
+			if err := st.SetAdmin(ctx, user.ID, true); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	password := cfg.AdminPassword
+	generated := false
+	if password == "" {
+		token, _, err := auth.NewOpaqueToken("")
+		if err != nil {
+			return err
+		}
+		password = token[:20]
+		generated = true
+	}
+	if len(password) < 8 {
+		return errors.New("BOOND_ADMIN_PASSWORD must be at least 8 characters")
+	}
+	hash, err := auth.HashPassword(password)
+	if err != nil {
+		return err
+	}
+	user, err = st.CreateUser(ctx, cfg.AdminUser, cfg.AdminEmail, cfg.AdminUser, hash, cfg.UserQuotaBytes)
+	if err != nil {
+		return fmt.Errorf("create admin user: %w", err)
+	}
+	if err := st.SetEmailConfirmed(ctx, user.ID); err != nil {
+		return err
+	}
+	if err := st.SetAdmin(ctx, user.ID, true); err != nil {
+		return err
+	}
+	if generated {
+		log.Warn("created default admin user; set BOOND_ADMIN_PASSWORD or change it in /admin", "username", cfg.AdminUser, "password", password)
+	} else {
+		log.Info("created default admin user", "username", cfg.AdminUser)
+	}
 	return nil
 }
 

@@ -90,6 +90,7 @@ type StringRef struct {
 
 type User struct {
 	ID             int64          `json:"_id"`
+	Admin          bool           `json:"admin"`
 	Name           string         `json:"name"`
 	FullName       string         `json:"fullName"`
 	Email          string         `json:"email,omitempty"`

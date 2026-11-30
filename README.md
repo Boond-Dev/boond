@@ -159,6 +159,7 @@ Database migrations are embedded in the binary and applied by `serve` unless
 - Soft-deleted accounts are purged after 24 hours by a background worker.
 - Embedded PostgreSQL migration and embedded-Postgres integration tests.
 
+The bundled admin console is available at `/admin`; see [`docs/admin.md`](docs/admin.md).
 Archive capture is implemented with SSRF guards and HTML sanitization. SMTP
 delivery covers verification, password recovery, and backup-ready notices; the
 automatic backup scheduler and S3-compatible upload destination are available.

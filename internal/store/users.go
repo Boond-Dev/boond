@@ -23,7 +23,7 @@ const userColumns = `u.id, u.username::text, u.full_name, u.email::text, u.email
 	coalesce(u.password_hash,''), coalesce(u.avatar,''), u.pro, u.pro_expire, u.config,
 	u.files_used_bytes, u.files_quota_bytes, u.files_last_check_point,
 	u.registered_at, u.updated_at, u.last_action, u.tfa_enabled,
-	coalesce(u.totp_secret,''), coalesce(u.totp_pending,''), u.tfa_recovery_hashes`
+	coalesce(u.totp_secret,''), coalesce(u.totp_pending,''), u.tfa_recovery_hashes, u.is_admin`
 
 func scanUser(row pgx.Row) (*domain.User, int64, error) {
 	var u domain.User
@@ -36,7 +36,7 @@ func scanUser(row pgx.Row) (*domain.User, int64, error) {
 		&u.PasswordHash, &u.Avatar, &u.Pro, &proExpire, &config,
 		&u.Files.Used, &u.Files.Size, &u.Files.LastCheckPoint,
 		&registered, &updated, &lastAction, &u.TFA.Enabled,
-		&u.TOTPSecret, &u.TOTPPending, &u.RecoveryHashes,
+		&u.TOTPSecret, &u.TOTPPending, &u.RecoveryHashes, &u.Admin,
 	)
 	if err != nil {
 		return nil, 0, err
@@ -208,13 +208,13 @@ func (s *Store) SaveUser(ctx context.Context, u *domain.User) error {
 	err = s.DB.QueryRow(ctx, `UPDATE users SET
 		username=$2, full_name=$3, email=$4, email_md5=$5, email_confirmed=$6,
 		password_hash=$7, avatar=$8, pro=TRUE, pro_expire=$9, config=$10::jsonb,
-		files_used_bytes=$11, files_quota_bytes=$12, updated_at=now(),
+		files_used_bytes=$11, files_quota_bytes=$12, is_admin=$13, updated_at=now(),
 		last_action=nextval('last_action_seq')
 		WHERE id=$1 AND deleted_at IS NULL
 		RETURNING updated_at`,
 		u.ID, u.Name, u.FullName, u.Email, u.EmailMD5, u.EmailConfirmed,
 		nullString(u.PasswordHash), nullString(u.Avatar), u.ProExpire, string(config),
-		u.Files.Used, u.Files.Size).Scan(&updated)
+		u.Files.Used, u.Files.Size, u.Admin).Scan(&updated)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.NotFound("user not found")
 	}
@@ -227,6 +227,12 @@ func (s *Store) SaveUser(ctx context.Context, u *domain.User) error {
 	}
 	u.LastUpdate = domain.NewTime(updated)
 	return s.RefreshStats(ctx, u.ID)
+}
+
+func (s *Store) SetAdmin(ctx context.Context, id int64, admin bool) error {
+	_, err := s.DB.Exec(ctx, `UPDATE users SET is_admin=$2, updated_at=now(),
+		last_action=nextval('last_action_seq') WHERE id=$1 AND deleted_at IS NULL`, id, admin)
+	return err
 }
 
 func (s *Store) SetPasswordHash(ctx context.Context, id int64, hash string) error {
