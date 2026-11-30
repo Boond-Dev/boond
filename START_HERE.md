@@ -27,8 +27,9 @@ client with a small maintained patch layer.
 1. Read [`README.md`](README.md) for install/deploy and the current status.
 2. Read [`PROGRESS.md`](PROGRESS.md) for what is implemented, deferred, and in flight.
 3. Read [`SPEC.md`](SPEC.md) and the chapter index [`docs/README.md`](docs/README.md).
-4. Copy [`.env.example`](.env.example) to `.env` for local work. For the security
-   hardening status, read [`AUDIT_RESPONSE.md`](AUDIT_RESPONSE.md).
+4. Copy [`.env.example`](.env.example) to `.env` for local work. For security and
+   deployment configuration, read [`docs/auth-security.md`](docs/auth-security.md) and
+   [`docs/admin.md`](docs/admin.md).
 5. Run the tests before changing server behavior:
 
    ```sh
@@ -122,3 +123,4 @@ Current decisions and release history are in [`PROGRESS.md`](PROGRESS.md).
   passwords.
 - `assets/boond.svg` is a palette source only; do not use it in builds.
 - Treat upstream clients as behavioural oracles, not as code to copy into the server.
+

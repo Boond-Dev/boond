@@ -1,7 +1,7 @@
 # Boond
 
-New here? Start with [`START_HERE.md`](START_HERE.md). Security remediation is tracked
-in [`AUDIT_RESPONSE.md`](AUDIT_RESPONSE.md).
+New here? Start with [`START_HERE.md`](START_HERE.md). Security controls are
+documented in [`docs/auth-security.md`](docs/auth-security.md).
 
 <p align="center"><img src="assets/boond-logo.svg" alt="Boond" width="160" height="160"></p>
 
@@ -207,6 +207,7 @@ and an optional renderer are implemented. Reminder
 delivery, broken-link checks, rendered-content search, and social sign-in remain
 deferred; Dropbox/GDrive/OneDrive destinations are still pending.
 See [`PROGRESS.md`](PROGRESS.md) for the running log.
+
 
 
 

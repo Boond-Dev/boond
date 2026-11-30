@@ -22,8 +22,8 @@ chapter explicitly labels a section "inference" or "open question".
 | [`testing.md`](testing.md) | Contract, integration, security, and load test plans |
 | [`open-questions.md`](open-questions.md) | Unknowns that need a decision or live-server probe |
 
-See [`../AUDIT_RESPONSE.md`](../AUDIT_RESPONSE.md) for the security-audit remediation
-map.
+See [`auth-security.md`](auth-security.md) for the authentication and session controls,
+and [`admin.md`](admin.md) for deployment and operator guidance.
 
 ## Evidence conventions
 
@@ -36,3 +36,4 @@ map.
   inconsistent.
 
 Reference checkouts are local-only in `_refs/` and are not committed.
+
