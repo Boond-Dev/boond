@@ -15,14 +15,14 @@ import (
 	"sync"
 	"time"
 
-	"github.com/driftywinds/boond/internal/auth"
-	"github.com/driftywinds/boond/internal/blob"
-	"github.com/driftywinds/boond/internal/config"
-	"github.com/driftywinds/boond/internal/domain"
-	"github.com/driftywinds/boond/internal/mailer"
-	"github.com/driftywinds/boond/internal/platform"
-	"github.com/driftywinds/boond/internal/s3backup"
-	"github.com/driftywinds/boond/internal/store"
+	"github.com/boond-dev/server/internal/auth"
+	"github.com/boond-dev/server/internal/blob"
+	"github.com/boond-dev/server/internal/config"
+	"github.com/boond-dev/server/internal/domain"
+	"github.com/boond-dev/server/internal/mailer"
+	"github.com/boond-dev/server/internal/platform"
+	"github.com/boond-dev/server/internal/s3backup"
+	"github.com/boond-dev/server/internal/store"
 	"github.com/go-chi/chi/v5"
 )
 

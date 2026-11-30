@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/driftywinds/boond/internal/auth"
-	"github.com/driftywinds/boond/internal/domain"
+	"github.com/boond-dev/server/internal/auth"
+	"github.com/boond-dev/server/internal/domain"
 )
 
 func (s *Server) forgotPassword(w http.ResponseWriter, r *http.Request) {

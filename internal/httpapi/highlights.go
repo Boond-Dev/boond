@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/driftywinds/boond/internal/domain"
+	"github.com/boond-dev/server/internal/domain"
 )
 
 func (s *Server) highlightsList(w http.ResponseWriter, r *http.Request) {

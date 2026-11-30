@@ -7,7 +7,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/driftywinds/boond/internal/domain"
+	"github.com/boond-dev/server/internal/domain"
 )
 
 const backupSchema = "boond.backup.v1"

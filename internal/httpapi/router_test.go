@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/driftywinds/boond/internal/config"
-	"github.com/driftywinds/boond/internal/store"
+	"github.com/boond-dev/server/internal/config"
+	"github.com/boond-dev/server/internal/store"
 )
 
 func testServer(t *testing.T) *Server {

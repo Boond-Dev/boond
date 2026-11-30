@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/driftywinds/boond/internal/domain"
+	"github.com/boond-dev/server/internal/domain"
 )
 
 func addArg(args *[]any, v any) string {

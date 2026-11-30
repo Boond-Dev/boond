@@ -80,7 +80,7 @@ the Go binary. The full contract and reconstructed architecture live under
 
 ## Releases
 
-The latest extension release is [`v0.11.0`](https://github.com/boond-dev/boond/releases/tag/v0.11.0). The server/admin image is tagged [`v0.12.0`](https://github.com/boond-dev/boond/tree/v0.12.0).
+The latest extension release is [`v0.11.0`](https://github.com/boond-dev/server/releases/tag/v0.11.0). The server/admin image is tagged [`v0.12.0`](https://github.com/boond-dev/server/tree/v0.12.0).
 It includes the self-hosted server, web client, Firefox extension ZIP, and Chrome
 extension ZIP. Chrome is not published to the Chrome Web Store; use the ZIP from the
 release (load unpacked or repackage for your own distribution).
@@ -93,12 +93,12 @@ A GitHub Actions workflow builds and pushes multi-arch images to GHCR:
   comma-separated tag list such as `latest,v0.2.0`.
 - **On tag push:** pushing a tag matching `v*` publishes that tag.
 
-Images are `ghcr.io/driftywinds/boond:<tag>` for `linux/amd64` and `linux/arm64`.
+Images are `ghcr.io/boond-dev/server:<tag>` for `linux/amd64` and `linux/arm64`.
 The workflow uses the `GITHUB_TOKEN`; no extra secret is required. Package visibility
 follows the repository/package settings in GitHub.
 
 The web client has a separate workflow, **“Build and Push Boond Web Image”**, which
-publishes `ghcr.io/driftywinds/boond-site:<tag>` on manual dispatch or a `web-v*` tag.
+publishes `ghcr.io/boond-dev/web:<tag>` on manual dispatch or a `web-v*` tag.
 See [`web/README.md`](web/README.md#separate-app-and-api-origins) for the
 `app.example.com` deployment and required server environment changes.
 
@@ -190,4 +190,6 @@ Automatic/S3 backups, favicon, and an optional renderer are implemented. Reminde
 delivery, broken-link checks, rendered-content search, and social sign-in remain
 deferred; Dropbox/GDrive/OneDrive destinations are still pending.
 See [`PROGRESS.md`](PROGRESS.md) for the running log.
+
+
 

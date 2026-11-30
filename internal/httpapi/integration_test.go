@@ -26,9 +26,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/driftywinds/boond/internal/auth"
-	"github.com/driftywinds/boond/internal/config"
-	"github.com/driftywinds/boond/internal/store"
+	"github.com/boond-dev/server/internal/auth"
+	"github.com/boond-dev/server/internal/config"
+	"github.com/boond-dev/server/internal/store"
 	embeddedpostgres "github.com/fergusstrange/embedded-postgres"
 	"github.com/pquerna/otp/totp"
 )

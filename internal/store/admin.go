@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/driftywinds/boond/internal/domain"
+	"github.com/boond-dev/server/internal/domain"
 	"github.com/jackc/pgx/v5"
 )
 

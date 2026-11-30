@@ -3,7 +3,7 @@
   "version": "6.8.6.11",
   "name": "Boond",
   "description": "__MSG_appDesc__",
-  "homepage_url": "https://github.com/boond-dev/boond",
+  "homepage_url": "https://github.com/boond-dev/server",
   "author": "driftywinds",
   "short_name": "Boond",
   "default_locale": "en",
@@ -80,3 +80,4 @@
     "open_at_install": false
   }
 }
+

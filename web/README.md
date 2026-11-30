@@ -150,7 +150,7 @@ docker run --rm -p 3000:80 \
   -e BOOND_APP_URL=https://app.example.com \
   -e BOOND_PUBLIC_PAGE_BASE=https://boond.example.com \
   -e BOOND_APP_HOST=app.example.com \
-  ghcr.io/driftywinds/boond-site:latest
+  ghcr.io/boond-dev/web:latest
 ```
 
 Build it locally:
@@ -165,8 +165,8 @@ pointed at any Boond server without rebuilding.
 The workflow publishes:
 
 ```text
-ghcr.io/driftywinds/boond-site:latest
-ghcr.io/driftywinds/boond-site:web-v0.1.0
+ghcr.io/boond-dev/web:latest
+ghcr.io/boond-dev/web:web-v0.1.0
 ```
 
 Point Charon at the container port `80` for `app.example.com`.
@@ -242,3 +242,4 @@ If you do not use the container, set these values directly in
 
 The upstream Raindrop.io web client is MIT licensed; see `LICENSE.md`.
 This patch is unofficial and is not affiliated with Raindrop.io.
+

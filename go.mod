@@ -1,4 +1,4 @@
-module github.com/driftywinds/boond
+module github.com/boond-dev/server
 
 go 1.27.0
 

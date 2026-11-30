@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/driftywinds/boond/internal/domain"
-	"github.com/driftywinds/boond/internal/platform"
+	"github.com/boond-dev/server/internal/domain"
+	"github.com/boond-dev/server/internal/platform"
 )
 
 func (s *Server) parseURL(w http.ResponseWriter, r *http.Request) {
@@ -71,7 +71,7 @@ func (s *Server) iframeable(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 4*time.Second)
 	defer cancel()
 	req, _ := http.NewRequestWithContext(ctx, http.MethodHead, norm.Link, nil)
-	req.Header.Set("User-Agent", "Boond/0.1 (+https://github.com/driftywinds/boond)")
+	req.Header.Set("User-Agent", "Boond/0.1 (+https://github.com/boond-dev/server)")
 	res, err := client.Do(req)
 	if err != nil {
 		writeJSON(w, http.StatusOK, map[string]any{"result": false})

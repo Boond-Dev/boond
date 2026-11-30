@@ -29,7 +29,7 @@ Assumptions are numbered so review comments can target them.
 
 | # | Assumption | Consequence if wrong |
 | --- | --- | --- |
-| A1 | Module path is `github.com/boond-dev/boond`, matching the `origin` remote in `PROGRESS.md` | One-line change in `go.mod` plus import rewrite |
+| A1 | Module path is `github.com/boond-dev/server`, matching the `origin` remote in `PROGRESS.md` | One-line change in `go.mod` plus import rewrite |
 | A2 | Supported Go is **1.27.0** (verified: `go version go1.27.0 windows/amd64`); production target `linux/amd64` + `linux/arm64` | Bump `go` directive and CI matrix |
 | A3 | PostgreSQL **16** is the only required datastore; Redis stays optional | Search/rate-limit adapters already isolate it |
 | A4 | Docker and `psql` are **not installed** on the primary dev host (verified). Container gates run in CI; integration tests are opt-in locally | Local dev needs a remote Postgres URL or Docker |
@@ -50,7 +50,7 @@ estimates with ±20% tolerance and exclude generated `*.sql.go`.
 ### 1.1 Module and toolchain
 
 ```
-module github.com/boond-dev/boond
+module github.com/boond-dev/server
 
 go 1.27.0          // patch-pinned; no `toolchain` line (the go line is authoritative)
 ```
@@ -707,7 +707,7 @@ runs are cancelled.
   runs before `boond` starts.
 - Graceful shutdown: SIGTERM → stop accepting, drain 20 s, finish or release the in-flight
   job, close the pool.
-- Images: `ghcr.io/driftywinds/boond:{version,latest}`, multi-arch, non-root, OCI labels,
+- Images: `ghcr.io/boond-dev/server:{version,latest}`, multi-arch, non-root, OCI labels,
   SBOM attached.
 
 ### 7.5 Backup, restore, upgrades
@@ -778,4 +778,7 @@ P2 exit criteria are the next gate after C10; P3 starts only when they pass.
 4. River acceptance (A7) — if rejected, P6 starts from the SQL queue; the interface holds.
 5. `MIGRATE_ON_START` default for single-user deployments (security review, P8), and
    whether the optional Redis limiter ships in v1 or stays build-tagged.
+
+
+
 

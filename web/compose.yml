@@ -16,7 +16,7 @@ name: boond-site
 
 services:
   boond-site:
-    image: ghcr.io/driftywinds/boond-site:${BOOND_SITE_TAG:-latest}
+    image: ghcr.io/boond-dev/web:${BOOND_SITE_TAG:-latest}
     restart: unless-stopped
     environment:
       BOOND_API_URL: ${BOOND_API_URL:?set BOOND_API_URL in web/.env}
@@ -36,3 +36,4 @@ services:
       retries: 3
       start_period: 5s
     stop_grace_period: 10s
+

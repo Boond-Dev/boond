@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/driftywinds/boond/internal/archive"
+	"github.com/boond-dev/server/internal/archive"
 )
 
 type archiveJob struct {

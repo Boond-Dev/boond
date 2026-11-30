@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/driftywinds/boond/internal/domain"
+	"github.com/boond-dev/server/internal/domain"
 )
 
 func (s *Store) ListHighlights(ctx context.Context, userID, collectionID int64, page, perpage int, nested bool) ([]domain.Highlight, int, error) {

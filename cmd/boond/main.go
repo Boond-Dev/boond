@@ -14,10 +14,10 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/driftywinds/boond/internal/auth"
-	"github.com/driftywinds/boond/internal/config"
-	"github.com/driftywinds/boond/internal/httpapi"
-	"github.com/driftywinds/boond/internal/store"
+	"github.com/boond-dev/server/internal/auth"
+	"github.com/boond-dev/server/internal/config"
+	"github.com/boond-dev/server/internal/httpapi"
+	"github.com/boond-dev/server/internal/store"
 )
 
 var (

@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/driftywinds/boond/internal/domain"
-	"github.com/driftywinds/boond/internal/icons"
+	"github.com/boond-dev/server/internal/domain"
+	"github.com/boond-dev/server/internal/icons"
 )
 
 func (s *Server) listCollections(w http.ResponseWriter, r *http.Request) {

@@ -10,7 +10,7 @@ import (
 
 	"golang.org/x/crypto/argon2"
 
-	"github.com/driftywinds/boond/internal/auth"
+	"github.com/boond-dev/server/internal/auth"
 )
 
 func TestHashPasswordFormat(t *testing.T) {

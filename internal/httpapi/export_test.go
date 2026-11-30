@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/driftywinds/boond/internal/domain"
+	"github.com/boond-dev/server/internal/domain"
 )
 
 func TestExportHTMLNestedRoundTrip(t *testing.T) {

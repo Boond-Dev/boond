@@ -3,7 +3,7 @@ package store
 import (
 	"context"
 
-	"github.com/driftywinds/boond/internal/platform"
+	"github.com/boond-dev/server/internal/platform"
 )
 
 type URLMatch struct {

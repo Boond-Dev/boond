@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/driftywinds/boond/internal/domain"
+	"github.com/boond-dev/server/internal/domain"
 )
 
 func (s *Store) ExportRaindrops(ctx context.Context, userID, collectionID int64, search, sort string, ids []int64) ([]*domain.Raindrop, error) {

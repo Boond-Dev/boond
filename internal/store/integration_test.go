@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/driftywinds/boond/internal/domain"
+	"github.com/boond-dev/server/internal/domain"
 	embeddedpostgres "github.com/fergusstrange/embedded-postgres"
 )
 

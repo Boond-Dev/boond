@@ -5,7 +5,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/driftywinds/boond/internal/domain"
+	"github.com/boond-dev/server/internal/domain"
 )
 
 func (s *Server) sharingList(w http.ResponseWriter, r *http.Request) {

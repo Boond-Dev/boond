@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/driftywinds/boond/internal/domain"
+	"github.com/boond-dev/server/internal/domain"
 )
 
 func (s *Server) listTags(w http.ResponseWriter, r *http.Request) {

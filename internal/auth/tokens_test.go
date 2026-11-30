@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/driftywinds/boond/internal/auth"
+	"github.com/boond-dev/server/internal/auth"
 )
 
 func TestNewSessionToken(t *testing.T) {

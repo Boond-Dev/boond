@@ -3,7 +3,7 @@ package store
 import (
 	"context"
 
-	"github.com/driftywinds/boond/internal/domain"
+	"github.com/boond-dev/server/internal/domain"
 )
 
 func (s *Store) SetArchiveStatus(ctx context.Context, userID, id int64, status string, size int64, key string) error {

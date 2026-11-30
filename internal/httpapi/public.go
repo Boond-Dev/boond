@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/driftywinds/boond/internal/domain"
-	"github.com/driftywinds/boond/internal/store"
+	"github.com/boond-dev/server/internal/domain"
+	"github.com/boond-dev/server/internal/store"
 )
 
 var publicTemplate = template.Must(template.New("public").Parse(`<!doctype html>

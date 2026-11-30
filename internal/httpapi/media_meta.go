@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/driftywinds/boond/internal/archive"
-	"github.com/driftywinds/boond/internal/domain"
+	"github.com/boond-dev/server/internal/archive"
+	"github.com/boond-dev/server/internal/domain"
 	"github.com/go-chi/chi/v5"
 	xhtml "golang.org/x/net/html"
 )

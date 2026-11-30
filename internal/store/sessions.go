@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/driftywinds/boond/internal/platform"
+	"github.com/boond-dev/server/internal/platform"
 )
 
 func (s *Store) CreateSession(ctx context.Context, userID int64, token string, expires time.Time, ip, ua string) error {

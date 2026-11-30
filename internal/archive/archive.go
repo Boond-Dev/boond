@@ -13,7 +13,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/driftywinds/boond/internal/platform"
+	"github.com/boond-dev/server/internal/platform"
 	"golang.org/x/net/html"
 )
 
@@ -78,7 +78,7 @@ func Fetch(ctx context.Context, raw string, maxBytes int64, timeout time.Duratio
 	if err != nil {
 		return nil, "", err
 	}
-	req.Header.Set("User-Agent", "Boond/0.1 (+https://github.com/driftywinds/boond)")
+	req.Header.Set("User-Agent", "Boond/0.1 (+https://github.com/boond-dev/server)")
 	req.Header.Set("Accept", "image/*,text/html;q=0.8,*/*;q=0.5")
 	res, err := client.Do(req)
 	if err != nil {
@@ -149,7 +149,7 @@ func Capture(ctx context.Context, raw string, opts Options) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", "Boond/0.1 (+https://github.com/driftywinds/boond)")
+	req.Header.Set("User-Agent", "Boond/0.1 (+https://github.com/boond-dev/server)")
 	req.Header.Set("Accept", "text/html,application/xhtml+xml")
 	res, err := client.Do(req)
 	if err != nil {

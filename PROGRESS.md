@@ -404,3 +404,4 @@ Explicitly deferred/out of scope:
   testing plan's module/route assumptions.
 - Added `research/client-call-sites.md` with all 83 web/Android call sites plus hidden
   extension/desktop calls.
+
