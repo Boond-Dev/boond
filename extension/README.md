@@ -17,6 +17,10 @@ After you enter it:
 The value is stored locally in the extension; no server URL is baked into the image.
 Changing it later requires clearing the extension's storage and reopening setup.
 
+The optional `tabs` permission is requested during setup so the toolbar icon can show
+the blue saved-page checkmark. If it was skipped, use **Enable saved page indicator**
+on the welcome page or grant the permission from the browser’s extension settings.
+
 ## Install unpacked
 
 - Chrome/Edge: `chrome://extensions` → Developer mode → Load unpacked → `extension/chrome`
@@ -61,7 +65,7 @@ For Firefox, the UUID differs per installation, so the scheme wildcard is usuall
 needed.
 
 ```dotenv
-BOOND_ALLOWED_ORIGINS=https://app.example.com,chrome-extension://*,moz-extension://*
+BOOND_ALLOWED_ORIGINS=https://app.example.com
 BOOND_COOKIE_SAMESITE=none
 BOOND_SECURE_COOKIES=true
 ```
@@ -69,8 +73,10 @@ BOOND_SECURE_COOKIES=true
 `SameSite=None` requires HTTPS. If the server is HTTP-only, extension cookie
 authentication will not work in modern browsers.
 
-The wildcard allows any extension origin to call the API; use an exact
-`chrome-extension://<id>` after publishing if you want a tighter allowlist.
+The server recognises `chrome-extension://` and `moz-extension://` origins for CORS
+and CSRF, so extension writes work without adding a wildcard to
+`BOOND_ALLOWED_ORIGINS`. If your deployment uses an older API image, add
+`chrome-extension://*,moz-extension://*` to the allowlist or deploy the current API.
 
 ## AMO / Firefox submission
 
