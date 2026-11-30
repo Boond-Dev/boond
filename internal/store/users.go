@@ -15,7 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-const defaultConfig = `{"lang":"en","last_collection":0,"raindrops_sort":"-created","raindrops_hide":[],"raindrops_grid_cover_size":2,"raindrops_list_cover_size":1,"raindrops_list_cover_right":false,"raindrops_click":"new_tab","raindrops_buttons":[],"raindrops_search_by_score":true,"raindrops_search_incollection":false,"filters_hide":false,"tags_sort":"_id","tags_hide":false,"default_collection_view":"list","nested_view_legacy":false,"font_size":0,"font_color":"","font_family":"","broken_level":"default","add_default_collection":0,"add_auto_save":false,"mobile_add_auto_save":false,"browser_extension_mode":"clipper","acknowledge":[],"ai_suggestions":true,"ai_assistant":false}`
+const defaultConfig = `{"lang":"en","last_collection":0,"raindrops_sort":"-created","raindrops_hide":[],"raindrops_grid_cover_size":2,"raindrops_list_cover_size":1,"raindrops_list_cover_right":false,"raindrops_click":"new_tab","raindrops_buttons":["select","new_tab","copy","edit","remove"],"raindrops_search_by_score":true,"raindrops_search_incollection":false,"filters_hide":false,"tags_sort":"_id","tags_hide":false,"default_collection_view":"list","nested_view_legacy":false,"font_size":0,"font_color":"","font_family":"","broken_level":"default","add_default_collection":0,"add_auto_save":false,"mobile_add_auto_save":false,"browser_extension_mode":"clipper","acknowledge":[],"ai_suggestions":true,"ai_assistant":false}`
 
 var groupIDRe = regexp.MustCompile(`^g[0-9]+$`)
 
