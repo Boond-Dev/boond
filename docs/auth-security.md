@@ -33,7 +33,7 @@ optional for a public deployment, even a single-user one.
 
 `BOOND_JWT_SECRET` is optional. When empty, 32 random bytes are generated once and
 stored at `$BOOND_STORAGE_PATH/secrets/jwt.key` (or `BOOND_SECRET_PATH`), mode 0600.
-The startup refuses secrets shorter than 32 bytes and the retired public sample value.
+Secrets shorter than 32 bytes are refused. The retired public sample value is replaced once with a new persisted key and a startup warning (sessions invalidated, TOTP re-enrolment required).
 The TOTP sealing key is derived with HKDF-SHA256 using a different info string, so a
 database dump cannot decrypt TOTP seeds with the JWT signing key alone. Rotating the
 JWT secret invalidates sessions and makes old TOTP secrets unreadable; affected users
@@ -537,3 +537,4 @@ Optional:
 Never commit real secrets. `.env.example` documents names with placeholders. Production
 should use a secret manager or Docker secrets; environment variables are acceptable for
 a single-user self-host.
+

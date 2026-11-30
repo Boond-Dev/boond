@@ -26,7 +26,8 @@ continues without an admin. Create or reset one from the host:
 ```sh
 BOOND_ADMIN_PASSWORD='...' boond admin create
 BOOND_ADMIN_PASSWORD='...' boond admin reset-password
-boond admin promote   # explicitly promote BOOND_ADMIN_USER; no password needed
+boond admin promote     # explicitly promote BOOND_ADMIN_USER; no password needed
+boond admin reset-tfa   # disable 2FA for BOOND_ADMIN_USER after key rotation
 ```
 
 No password is ever written to logs. Change the username/email/password later in the

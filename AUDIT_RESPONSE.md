@@ -6,7 +6,7 @@ bottom. Some fixes changed defaults; see the migration notes in `README.md` and
 
 | ID | Status | Main changes |
 | --- | --- | --- |
-| BND-01 | Fixed | `.env.example` no longer contains a JWT secret. Empty secrets are generated once under `$BOOND_STORAGE_PATH/secrets/jwt.key` (0600), short/retired values are rejected, and TOTP sealing uses an HKDF-derived key. |
+| BND-01 | Fixed | `.env.example` no longer contains a JWT secret. Empty secrets are generated once under `$BOOND_STORAGE_PATH/secrets/jwt.key` (0600), short values are rejected and the retired public example is rotated once with a warning, and TOTP sealing uses an HKDF-derived key. |
 | BND-02 | Fixed | `doneURIAllowed` rejects backslashes/control characters/`//` and requires exact scheme+host for absolute URLs; safe relative same-origin redirects remain. |
 | BND-03 | Fixed | The OAuth `password` grant is removed (unsupported grant type); the dead implementation was deleted. |
 | BND-04 | Fixed | Shared 2FA path enforces per-challenge and per-account locks, TOTP step replay protection, and atomic recovery-code consumption. |
@@ -55,3 +55,4 @@ go test -tags=integration ./internal/httpapi ./internal/store
 
 The integration suite needs PostgreSQL; the test harness downloads a temporary
 cluster when `testing.Short()` is not set.
+

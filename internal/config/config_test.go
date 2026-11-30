@@ -34,11 +34,15 @@ func TestLoadGeneratesAndPersistsSecret(t *testing.T) {
 	}
 }
 
-func TestLoadRejectsOldExampleSecret(t *testing.T) {
+func TestLoadRotatesRetiredExampleSecret(t *testing.T) {
 	t.Setenv("BOOND_STORAGE_PATH", t.TempDir())
 	t.Setenv("BOOND_JWT_SECRET", "cOOMEoQPjwcqelZH6BB6fhbDlAB14vYEYylugw0T-sI")
-	if _, err := Load(); err == nil {
-		t.Fatal("accepted retired example secret")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.JWTSecretRotated || string(cfg.JWTSecret) == "cOOMEoQPjwcqelZH6BB6fhbDlAB14vYEYylugw0T-sI" {
+		t.Fatal("retired secret was not replaced")
 	}
 }
 

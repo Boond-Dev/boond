@@ -32,6 +32,7 @@ type Config struct {
 	SessionTTL            time.Duration
 	AllowedOrigins        []string
 	JWTSecret             []byte
+	JWTSecretRotated      bool
 	SealingKey            []byte
 	JWTDoneURIs           []string
 	SignupMode            string
@@ -162,16 +163,16 @@ func Load() (Config, error) {
 	}
 	cfg.SecureCookies = envBool("BOOND_SECURE_COOKIES", public.Scheme == "https")
 
-	secret, err := loadOrCreateSecret(cfg.StoragePath)
+	secret, rotated, err := loadOrCreateSecret(cfg.StoragePath)
 	if err != nil {
 		return Config{}, err
 	}
 	cfg.JWTSecret = secret
+	cfg.JWTSecretRotated = rotated
 	if len(secret) < 32 {
 		return Config{}, errors.New("BOOND_JWT_SECRET must be at least 32 bytes")
 	}
-	oldExample := "cOOMEoQPjwcqelZH6BB6fhbDlAB14vYEYylugw0T-sI"
-	if string(secret) == oldExample {
+	if string(secret) == retiredExampleSecret {
 		return Config{}, errors.New("BOOND_JWT_SECRET uses the retired public example value; rotate it")
 	}
 	cfg.SealingKey = hkdfKey(secret, "boond-totp-seal-v1")
@@ -369,9 +370,17 @@ func ApplyEnvOverrides(settings map[string]string) (Config, error) {
 	return Load()
 }
 
-func loadOrCreateSecret(storagePath string) ([]byte, error) {
-	if raw := strings.TrimSpace(os.Getenv("BOOND_JWT_SECRET")); raw != "" {
-		return []byte(raw), nil
+const retiredExampleSecret = "cOOMEoQPjwcqelZH6BB6fhbDlAB14vYEYylugw0T-sI"
+
+// loadOrCreateSecret returns the persisted signing secret. The retired public
+// example value is never used: it is replaced once with a fresh persisted key so
+// existing deployments recover automatically. That rotation intentionally
+// invalidates sessions and old TOTP seals.
+func loadOrCreateSecret(storagePath string) ([]byte, bool, error) {
+	rawEnv := strings.TrimSpace(os.Getenv("BOOND_JWT_SECRET"))
+	rotated := rawEnv == retiredExampleSecret
+	if rawEnv != "" && rawEnv != retiredExampleSecret {
+		return []byte(rawEnv), false, nil
 	}
 	path := os.Getenv("BOOND_SECRET_PATH")
 	if path == "" {
@@ -383,22 +392,26 @@ func loadOrCreateSecret(storagePath string) ([]byte, error) {
 	}
 	if b, err := os.ReadFile(path); err == nil {
 		_ = os.Chmod(path, 0o600)
-		return []byte(strings.TrimSpace(string(b))), nil
+		existing := strings.TrimSpace(string(b))
+		if existing != "" && existing != retiredExampleSecret {
+			return []byte(existing), rotated, nil
+		}
+		rotated = true
 	} else if !errors.Is(err, os.ErrNotExist) {
-		return nil, fmt.Errorf("read JWT secret: %w", err)
+		return nil, false, fmt.Errorf("read JWT secret: %w", err)
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return nil, fmt.Errorf("create secret directory: %w", err)
+		return nil, false, fmt.Errorf("create secret directory: %w", err)
 	}
 	secret := make([]byte, 32)
 	if _, err := rand.Read(secret); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	encoded := base64.RawURLEncoding.EncodeToString(secret)
 	if err := os.WriteFile(path, []byte(encoded+"\n"), 0o600); err != nil {
-		return nil, fmt.Errorf("persist JWT secret: %w", err)
+		return nil, false, fmt.Errorf("persist JWT secret: %w", err)
 	}
-	return []byte(encoded), nil
+	return []byte(encoded), rotated, nil
 }
 
 func hkdfKey(secret []byte, info string) []byte {

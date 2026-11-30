@@ -57,6 +57,9 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	if cfg.JWTSecretRotated {
+		log.Warn("retired JWT secret was replaced with a new persisted key; all sessions are invalid and existing TOTP enrolments require recovery codes or re-enrolment")
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	st, err := store.OpenWithMaxConns(ctx, cfg.DatabaseURL, cfg.DBMaxConns)
 	cancel()
@@ -263,15 +266,23 @@ func adminCommand(ctx context.Context, st *store.Store, cfg config.Config) error
 	if len(os.Args) > 2 {
 		sub = os.Args[2]
 	}
-	if sub == "promote" {
+	if sub == "promote" || sub == "reset-tfa" {
 		user, err := st.GetUserByUsername(ctx, cfg.AdminUser)
 		if err != nil {
 			return err
 		}
-		if err := st.SetAdmin(ctx, user.ID, true); err != nil {
+		if sub == "promote" {
+			if err := st.SetAdmin(ctx, user.ID, true); err != nil {
+				return err
+			}
+			fmt.Printf("promoted %s to administrator\n", user.Name)
+			return nil
+		}
+		if err := st.DisableTFA(ctx, user.ID); err != nil {
 			return err
 		}
-		fmt.Printf("promoted %s to administrator\n", user.Name)
+		st.RevokeTFAChallenges(ctx, user.ID)
+		fmt.Printf("disabled 2FA for %s\n", user.Name)
 		return nil
 	}
 	password := os.Getenv("BOOND_ADMIN_PASSWORD")
