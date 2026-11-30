@@ -1,5 +1,7 @@
 # Boond
 
+New here? Start with [START_HERE.md](START_HERE.md).
+
 <p align="center"><img src="assets/boond-logo.svg" alt="Boond" width="160" height="160"></p>
 
 > **Proof of concept.** Boond is deployable and useful for testing, but it is not
@@ -190,6 +192,8 @@ Automatic/S3 backups, favicon, and an optional renderer are implemented. Reminde
 delivery, broken-link checks, rendered-content search, and social sign-in remain
 deferred; Dropbox/GDrive/OneDrive destinations are still pending.
 See [`PROGRESS.md`](PROGRESS.md) for the running log.
+
+
 
 
 
