@@ -23,6 +23,7 @@ Changing it later requires clearing the extension's storage and reopening setup.
 - Firefox: `about:debugging#/runtime/this-firefox` → Load Temporary Add-on → `extension/firefox/manifest.json`
 
 Publish the contents of `extension/chrome` or `extension/firefox` as the store ZIP.
+The Chrome build is distributed from GitHub releases rather than the Chrome Web Store.
 Do not zip only the JavaScript/asset files: the archive must include `welcome/`,
 `_locales/`, and `config.js`. A missing `welcome/` makes the toolbar button open a
 blank popup because the client redirects first installs to `/welcome/index.html`.
