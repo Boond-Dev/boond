@@ -44,7 +44,7 @@ for (const size of ['16', '32', '48', '128']) {
 // Use the project name and homepage in store listings.
 json.name = 'Boond'
 json.short_name = 'Boond'
-json.homepage_url = 'https://github.com/driftywinds/boond'
+json.homepage_url = 'https://github.com/boond-dev/boond'
 
 // AMO requires this for new Firefox submissions. Keep the declaration in our
 // build policy rather than editing the vendored upstream manifest.
@@ -71,3 +71,4 @@ if (vendor === 'firefox') {
 
 fs.writeFileSync(path.join(outDir, 'manifest.json'), JSON.stringify(json, null, 2))
 console.log(`wrote ${path.join(outDir, 'manifest.json')}`)
+

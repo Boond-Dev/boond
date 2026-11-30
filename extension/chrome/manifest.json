@@ -4,7 +4,7 @@
   "version_name": "6.8.6-b0.11",
   "name": "Boond",
   "description": "__MSG_appDesc__",
-  "homepage_url": "https://github.com/driftywinds/boond",
+  "homepage_url": "https://github.com/boond-dev/boond",
   "author": "Mussabekov Rustem",
   "short_name": "Boond",
   "default_locale": "en",

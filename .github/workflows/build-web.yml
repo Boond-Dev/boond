@@ -13,8 +13,8 @@ on:
       - 'web-v*'
 
 env:
-  REPO_URL: 'https://github.com/driftywinds/boond'
-  IMAGE_NAME: 'driftywinds/boond-site'
+  REPO_URL: 'https://github.com/boond-dev/boond'
+  IMAGE_NAME: 'boond-dev/web'
 
 jobs:
   build-and-push:

@@ -80,7 +80,7 @@ the Go binary. The full contract and reconstructed architecture live under
 
 ## Releases
 
-The latest extension release is [`v0.11.0`](https://github.com/driftywinds/boond/releases/tag/v0.11.0). The server/admin image is tagged [`v0.12.0`](https://github.com/driftywinds/boond/tree/v0.12.0).
+The latest extension release is [`v0.11.0`](https://github.com/boond-dev/boond/releases/tag/v0.11.0). The server/admin image is tagged [`v0.12.0`](https://github.com/boond-dev/boond/tree/v0.12.0).
 It includes the self-hosted server, web client, Firefox extension ZIP, and Chrome
 extension ZIP. Chrome is not published to the Chrome Web Store; use the ZIP from the
 release (load unpacked or repackage for your own distribution).
@@ -190,3 +190,4 @@ Automatic/S3 backups, favicon, and an optional renderer are implemented. Reminde
 delivery, broken-link checks, rendered-content search, and social sign-in remain
 deferred; Dropbox/GDrive/OneDrive destinations are still pending.
 See [`PROGRESS.md`](PROGRESS.md) for the running log.
+
