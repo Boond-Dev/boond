@@ -461,7 +461,20 @@ func (s *Server) requireUser(w http.ResponseWriter, r *http.Request) (*domain.Us
 	return u, true
 }
 
+func isExtensionOrigin(origin string) bool {
+	origin = strings.ToLower(origin)
+	return strings.HasPrefix(origin, "chrome-extension://") ||
+		strings.HasPrefix(origin, "moz-extension://")
+}
+
 func (s *Server) originAllowed(origin string) bool {
+	// Browser extensions have per-install/per-store origins. The extension is a
+	// first-class client and host access is granted by the user during setup.
+	// Accept extension schemes for CORS and CSRF; website origins still need an
+	// explicit allowlist entry.
+	if isExtensionOrigin(origin) {
+		return true
+	}
 	for _, allowed := range s.cfg.AllowedOrigins {
 		allowed = strings.TrimRight(allowed, "/")
 		origin = strings.TrimRight(origin, "/")

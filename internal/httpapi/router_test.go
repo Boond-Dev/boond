@@ -53,6 +53,29 @@ func TestRoutesRequireAuth(t *testing.T) {
 	}
 }
 
+func TestExtensionOriginsAllowed(t *testing.T) {
+	s := testServer(t)
+	for _, origin := range []string{
+		"chrome-extension://abcdefghijklmnop",
+		"moz-extension://11111111-1111-1111-1111-111111111111",
+	} {
+		if !s.originAllowed(origin) {
+			t.Fatalf("extension origin rejected: %s", origin)
+		}
+		req := httptest.NewRequest(http.MethodOptions, "/v1/raindrop/1", nil)
+		req.Header.Set("Origin", origin)
+		req.Header.Set("Access-Control-Request-Method", "DELETE")
+		rec := httptest.NewRecorder()
+		s.Handler().ServeHTTP(rec, req)
+		if rec.Code != http.StatusNoContent || rec.Header().Get("Access-Control-Allow-Origin") != origin {
+			t.Fatalf("preflight %s: status=%d headers=%v", origin, rec.Code, rec.Header())
+		}
+	}
+	if s.originAllowed("https://evil.example") {
+		t.Fatal("unlisted website origin accepted")
+	}
+}
+
 func TestCoversArePublic(t *testing.T) {
 	s := testServer(t)
 	req := httptest.NewRequest(http.MethodGet, "/v1/collections/covers", nil)

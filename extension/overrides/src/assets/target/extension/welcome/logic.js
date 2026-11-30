@@ -91,6 +91,17 @@ async function requestServerPermission(origin) {
     }
 }
 
+async function requestTabsPermission() {
+    const ext = typeof browser !== 'undefined' ? browser : chrome
+    if (!ext || !ext.permissions || !ext.permissions.request)
+        return
+    try {
+        await ext.permissions.request({ permissions: ['tabs'] })
+    } catch {
+        // Optional: without it the saved-page checkmark is unavailable.
+    }
+}
+
 function initServerSetup() {
     const setup = document.querySelector('#server-setup')
     if (!setup)
@@ -112,6 +123,7 @@ function initServerSetup() {
             const granted = await requestServerPermission(origin)
             if (!granted)
                 throw new Error('Allow access to this server to continue')
+            await requestTabsPermission()
             localStorage.setItem('boond_server_url', origin)
             await extensionStorageSet('boond_server_url', origin)
             window.location.replace('/index.html')
