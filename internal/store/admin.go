@@ -61,8 +61,8 @@ func (s *Store) AdminBackup(ctx context.Context, id string) (*domain.Backup, int
 	var b domain.Backup
 	var created time.Time
 	var userID int64
-	err := s.DB.QueryRow(ctx, `SELECT id, user_id, created_at, status, formats, size, coalesce(error,'')
-		FROM backups WHERE id=$1`, id).Scan(&b.ID, &userID, &created, &b.Status, &b.Formats, &b.Size, &b.Error)
+	err := s.DB.QueryRow(ctx, `SELECT id, user_id, created_at, status, formats, size, coalesce(error,''), destination, remote_error
+		FROM backups WHERE id=$1`, id).Scan(&b.ID, &userID, &created, &b.Status, &b.Formats, &b.Size, &b.Error, &b.Destination, &b.RemoteError)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, 0, domain.NotFound("backup not found")
 	}
