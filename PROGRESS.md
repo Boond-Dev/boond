@@ -48,6 +48,18 @@ Explicitly deferred/out of scope:
   reference, data model, auth/security, storage/media, search, import/export, sharing,
   Pro-feature policy, client compatibility, and open questions.
 
+## Security hardening (2026-11-30)
+
+Addressed the server audit: persisted HKDF-derived JWT/TOTP keys, exact allowlisted
+JWT handoff redirects, removed the OAuth password grant, per-account 2FA lockout and
+TOTP replay protection, sandboxed archive CSP and a scheme allowlist, magic-byte-only
+favicons, no username-based admin promotion plus `boond admin` CLI, loopback compose
+ports and required DB password, image pixel/decode limits and quotas, trusted-proxy
+rate limits, Argon2 concurrency cap, closed/invite signup, scope-enforced OAuth and
+session-only sensitive routes, re-authentication for email/password/delete/2FA,
+SSRF-safe outbound fetches, audit logs, encrypted admin secrets, cleanup/retention,
+healthcheck/doctor, and stricter config parsing.
+
 ## Log
 
 ### 2026-11-30 — Repository move and Android scaffold

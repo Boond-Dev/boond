@@ -22,6 +22,9 @@ chapter explicitly labels a section "inference" or "open question".
 | [`testing.md`](testing.md) | Contract, integration, security, and load test plans |
 | [`open-questions.md`](open-questions.md) | Unknowns that need a decision or live-server probe |
 
+See [`../AUDIT_RESPONSE.md`](../AUDIT_RESPONSE.md) for the security-audit remediation
+map.
+
 ## Evidence conventions
 
 - `app:path#Lx` refers to `https://github.com/raindropio/app`.

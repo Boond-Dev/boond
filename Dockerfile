@@ -25,5 +25,7 @@ COPY --from=build --chown=nonroot:nonroot /out/data /data
 USER nonroot:nonroot
 WORKDIR /data
 EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+    CMD ["/usr/local/bin/boond", "healthcheck"]
 ENTRYPOINT ["/usr/local/bin/boond"]
 CMD ["serve"]

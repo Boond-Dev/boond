@@ -8,4 +8,6 @@ CREATE TABLE IF NOT EXISTS settings (
 );
 
 -- Preserve the conventional admin account created by older deployments.
-UPDATE users SET is_admin = TRUE WHERE username = 'admin' AND deleted_at IS NULL;
+UPDATE users SET is_admin = TRUE
+WHERE username = 'admin' AND deleted_at IS NULL
+  AND (SELECT count(*) FROM users WHERE deleted_at IS NULL) = 1;

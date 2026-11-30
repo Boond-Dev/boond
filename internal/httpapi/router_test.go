@@ -75,13 +75,14 @@ func TestRenderRequiresConfiguration(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/render?url=https%3A%2F%2Fexample.com", nil)
 	rec := httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec, req)
-	if rec.Code != http.StatusNotImplemented {
+	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("render status=%d body=%s", rec.Code, rec.Body.String())
 	}
 }
 
 func TestExtensionOriginsAllowed(t *testing.T) {
 	s := testServer(t)
+	s.cfg.AllowedOrigins = append(s.cfg.AllowedOrigins, "chrome-extension://*", "moz-extension://*")
 	for _, origin := range []string{
 		"chrome-extension://abcdefghijklmnop",
 		"moz-extension://11111111-1111-1111-1111-111111111111",

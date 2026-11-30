@@ -5,13 +5,14 @@
 `/admin` uses the same cookie session as the app but requires `users.is_admin = true`.
 Admin login replaces a normal user session with an admin session. A non-admin session
 is redirected to `/admin/login?error=notadmin`; admin APIs return 401. TFA-enabled
-admins must complete the normal app login first. The default admin is created at
-startup; if `BOOND_ADMIN_PASSWORD` is empty, a generated password is written once to
-the startup log.
+admins must complete the normal app login first. The first admin is created only when
+there are zero admins and `BOOND_ADMIN_PASSWORD` (12+ characters) is set, or with
+`boond admin create`. No generated password is written to logs.
 
-Environment values saved from the admin panel are stored in `settings` and applied on
-the next startup. Database URL, JWT secret, and admin password are deliberately not
-editable there.
+Environment values saved from the admin panel are stored in `settings` (secret values
+are AES-GCM encrypted with the sealing key) and applied on the next startup. Only
+changed keys are accepted by the UI. Database URL, JWT secret, and admin password are
+deliberately not editable there.
 
 This chapter expands SPEC §§5 and 14. It is normative. Security controls are not
 optional for a public deployment, even a single-user one.
@@ -28,17 +29,28 @@ optional for a public deployment, even a single-user one.
 
 ## 2. Credentials and storage
 
+### 2.1 Signing and sealing keys
+
+`BOOND_JWT_SECRET` is optional. When empty, 32 random bytes are generated once and
+stored at `$BOOND_STORAGE_PATH/secrets/jwt.key` (or `BOOND_SECRET_PATH`), mode 0600.
+The startup refuses secrets shorter than 32 bytes and the retired public sample value.
+The TOTP sealing key is derived with HKDF-SHA256 using a different info string, so a
+database dump cannot decrypt TOTP seeds with the JWT signing key alone. Rotating the
+JWT secret invalidates sessions and makes old TOTP secrets unreadable; affected users
+must re-enrol 2FA or use a recovery code.
+
+
 | Secret | Storage | Notes |
 | --- | --- | --- |
 | Account password | Argon2id hash | 64 MiB, t=3, p=2, 16-byte salt, 32-byte key |
 | Session token | SHA-256 hash | 32 random bytes; cookie holds plaintext |
 | API access token | SHA-256 hash | Prefix `rdt_`; 32 random bytes |
 | Refresh token | SHA-256 hash | Prefix `rdr_`; rotated on use |
-| Test token | SHA-256 hash + encrypted copy | Long-lived; shown again in UI |
-| OAuth client secret | AES-GCM encrypted | Shown to owner; 32 random bytes |
+| Test token | SHA-256 hash | 24 h TTL; shown once; never stored plaintext |
+| OAuth client secret | SHA-256 hash | 32 random bytes; shown once at creation/rotation |
 | OAuth authorization code | SHA-256 hash | 60 s TTL; single-use |
 | JWT handoff | HMAC/EdDSA signature | 60 s TTL; `jti` replay cache |
-| TOTP secret | AES-GCM encrypted | Associated data: user ID |
+| TOTP secret | AES-GCM encrypted | Derived sealing key, not the JWT signing key |
 | Recovery code | SHA-256 hash | Normalize punctuation/case before hashing |
 | FCM device token | SHA-256 hash + encrypted copy | Needed to send push |
 | Invite token | SHA-256 hash | 32 random bytes, base64url |
@@ -143,16 +155,18 @@ login next). Steps:
 
 1. Validate username/email/password; normalize.
 2. Check uniqueness; 409 with field-specific message.
-3. Argon2id hash.
-4. Transaction: insert user, default group `g1`, `user_stats` row, config defaults.
-5. Generate a 32-byte verification token, store hash, send email with
+3. Enforce `BOOND_SIGNUP` (`open`, `closed`, or `invite`) and rate-limit signup.
+4. Argon2id hash.
+5. Transaction: insert user, default group `g1`, `user_stats` row, config defaults.
+6. Generate a 32-byte verification token, store hash, send email with
    `BOOND_APP_URL/account/confirm/<token>`.
-6. Return the user (private fields appropriate to the creator) or `{result:true}`.
+7. Return the user (private fields appropriate to the creator) or `{result:true}`.
 
 Verification:
 
 - `POST /auth/email/confirm {token}` marks verified; token single-use, 24 h TTL.
-- Unverified accounts can use the app; only public pages are blocked.
+- Unverified accounts cannot log in when SMTP is configured (`BOOND_ALLOW_UNCONFIRMED_LOGIN=false`
+  by default). The first administrator is confirmed automatically.
 - `POST /user/send_email_confirm` resends, rate-limited.
 
 Password reset:
@@ -185,7 +199,9 @@ Password reset:
 - `DELETE /auth/tfa/{challenge} {code}` verifies the code, disables TFA for the
   challenge's user, revokes the challenge, and does not create a session (the client's
   "disable while logging in" flow).
-- Rate limit: 5 attempts per challenge, then 423/429; 10 per account per 15 minutes.
+- Rate limit: 5 attempts per challenge, 10 per account per 15 minutes, then 429.
+  The account counter is shared by login and disable-at-login; recovery codes are
+  consumed atomically and TOTP steps are single-use.
 - Recovery code use marks it used; users can regenerate at setup.
 
 TOTP clock skew: accept ±1 step (30 s). Do not accept codes older than 90 s. Reject

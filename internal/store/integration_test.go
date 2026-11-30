@@ -322,7 +322,7 @@ func TestIntegrationSharingAndPublic(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, token, err := st.CreateInvite(ctx, owner.ID, c.ID, "member", nil, false)
+	_, _, token, err := st.CreateInvite(ctx, owner.ID, c.ID, "member", nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -551,7 +551,7 @@ func TestIntegrationNestedSharingAndTags(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, token, err := st.CreateInvite(ctx, owner.ID, parent.ID, "member", nil, false); err != nil {
+	if _, _, token, err := st.CreateInvite(ctx, owner.ID, parent.ID, "member", nil, false); err != nil {
 		t.Fatal(err)
 	} else if _, _, err := st.JoinByToken(ctx, member.ID, token); err != nil {
 		t.Fatal(err)
@@ -595,7 +595,7 @@ func TestIntegrationNestedSharingAndTags(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, token, err := st.CreateInvite(ctx, owner.ID, direct.ID, "viewer", nil, false)
+	_, _, token, err := st.CreateInvite(ctx, owner.ID, direct.ID, "viewer", nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}

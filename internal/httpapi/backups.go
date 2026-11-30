@@ -31,8 +31,23 @@ func (s *Server) backupsList(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) backupGenerate(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodGet && !acceptsJSON(r) {
+		s.fail(w, r, domain.NewError(http.StatusMethodNotAllowed, "method_not_allowed", "use POST to create a backup"))
+		return
+	}
 	u, ok := s.requireUser(w, r)
 	if !ok {
+		return
+	}
+	if !s.limit(r, "backup:"+fmt.Sprint(u.ID), 2, time.Hour) {
+		s.fail(w, r, domain.NewError(http.StatusTooManyRequests, "rate_limit", "too many backup requests"))
+		return
+	}
+	select {
+	case s.backupSlots <- struct{}{}:
+		defer func() { <-s.backupSlots }()
+	default:
+		s.fail(w, r, domain.NewError(http.StatusTooManyRequests, "backup_busy", "another backup is in progress"))
 		return
 	}
 	if strings.EqualFold(r.Header.Get("Purpose"), "prefetch") || strings.EqualFold(r.Header.Get("Sec-Purpose"), "prefetch") {
@@ -48,29 +63,57 @@ func (s *Server) backupGenerate(w http.ResponseWriter, r *http.Request) {
 		s.writeBackupAccepted(w, r, latest.ID)
 		return
 	}
-	b, err := s.createBackup(r.Context(), u)
+	b, err := s.createBackupRecord(r.Context(), u)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	if u.Email != "" {
-		link := strings.TrimRight(s.cfg.AppURL.String(), "/") + "/settings/backups"
-		s.sendEmail(u.Email, "Your Boond backup is ready", "Your backup is ready to download:\n\n"+link)
+	if r.URL.Query().Get("wait") == "1" {
+		if err := s.fillBackup(r.Context(), u, b); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	} else {
+		go func() {
+			s.backupSlots <- struct{}{}
+			defer func() { <-s.backupSlots }()
+			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+			defer cancel()
+			if err := s.fillBackup(ctx, u, b); err != nil {
+				s.log.Error("backup failed", "user_id", u.ID, "backup_id", b.ID, "error", err)
+				return
+			}
+			if u.Email != "" {
+				link := strings.TrimRight(s.cfg.AppURL.String(), "/") + "/settings/backups"
+				s.sendEmail(u.Email, "Your Boond backup is ready", "Your backup is ready to download:\n\n"+link)
+			}
+		}()
 	}
 	s.writeBackupAccepted(w, r, b.ID)
 }
 
-func (s *Server) createBackup(ctx context.Context, u *domain.User) (*domain.Backup, error) {
+func (s *Server) createBackupRecord(ctx context.Context, u *domain.User) (*domain.Backup, error) {
 	if s.blobs == nil {
 		return nil, domain.Internal(errors.New("storage is not configured"))
 	}
-	b, err := s.store.CreateBackup(ctx, u.ID, []string{"html", "csv", "zip"})
+	return s.store.CreateBackup(ctx, u.ID, []string{"html", "csv", "zip"})
+}
+
+func (s *Server) createBackup(ctx context.Context, u *domain.User) (*domain.Backup, error) {
+	b, err := s.createBackupRecord(ctx, u)
 	if err != nil {
 		return nil, err
 	}
-	fail := func(err error) (*domain.Backup, error) {
-		_ = s.store.FinishBackup(ctx, u.ID, b.ID, 0, err.Error())
+	if err := s.fillBackup(ctx, u, b); err != nil {
 		return nil, err
+	}
+	return b, nil
+}
+
+func (s *Server) fillBackup(ctx context.Context, u *domain.User, b *domain.Backup) error {
+	fail := func(err error) error {
+		_ = s.store.FinishBackup(ctx, u.ID, b.ID, 0, err.Error())
+		return err
 	}
 	items, err := s.store.ExportRaindrops(ctx, u.ID, 0, "", "sort", nil)
 	if err != nil {
@@ -113,14 +156,15 @@ func (s *Server) createBackup(ctx context.Context, u *domain.User) (*domain.Back
 		total += n
 	}
 	if err := s.store.FinishBackup(ctx, u.ID, b.ID, total, ""); err != nil {
-		return nil, err
+		return err
 	}
 	if s.s3 != nil {
 		if err := s.s3.UploadBackup(ctx, u.ID, b.ID, zipBody); err != nil {
 			s.log.Error("upload backup to s3", "user_id", u.ID, "backup_id", b.ID, "error", err)
 		}
 	}
-	return b, nil
+	s.pruneBackups(ctx, u.ID)
+	return nil
 }
 
 func backupZip(parts map[string][]byte) ([]byte, error) {
@@ -152,7 +196,7 @@ func (s *Server) writeBackupAccepted(w http.ResponseWriter, r *http.Request, id 
 		return
 	}
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	_, _ = w.Write([]byte("We will send you an email with the export file when it is ready.\n"))
+	_, _ = w.Write([]byte("Backup created. Download it from Settings → Backups.\n"))
 }
 
 func (s *Server) backupDownload(w http.ResponseWriter, r *http.Request) {
@@ -196,6 +240,7 @@ func (s *Server) backupDownload(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, domain.NotFound("backup not found"))
 		return
 	}
+	extendWriteDeadline(w, 30*time.Minute)
 	w.Header().Set("Content-Disposition", `attachment; filename="boond-backup-`+id+`.`+format+`"`)
 	w.Header().Set("Cache-Control", "private, no-store")
 	switch format {

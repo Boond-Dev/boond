@@ -53,7 +53,7 @@ func (s *Server) sharingInvite(w http.ResponseWriter, r *http.Request) {
 	if body.Role == "" {
 		body.Role = "member"
 	}
-	emails, token, err := s.store.CreateInvite(r.Context(), u.ID, id, body.Role, body.Emails, body.Rotate)
+	emails, tokens, token, err := s.store.CreateInvite(r.Context(), u.ID, id, body.Role, body.Emails, body.Rotate)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -63,7 +63,15 @@ func (s *Server) sharingInvite(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"result": true, "link": link, "role": body.Role})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"result": true, "emails": emails})
+	links := make([]string, 0, len(tokens))
+	for i, inviteToken := range tokens {
+		link := strings.TrimRight(s.cfg.AppURL.String(), "/") + "/join/" + url.PathEscape(inviteToken)
+		links = append(links, link)
+		if i < len(emails) {
+			s.sendEmail(emails[i], "You were invited to a Boond collection", "Join the shared collection:\n\n"+link)
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"result": true, "emails": emails, "links": links, "role": body.Role})
 }
 
 func (s *Server) sharingUnshare(w http.ResponseWriter, r *http.Request) {

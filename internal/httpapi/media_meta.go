@@ -23,6 +23,10 @@ type iconCacheEntry struct {
 }
 
 func (s *Server) favicon(w http.ResponseWriter, r *http.Request) {
+	if !s.limit(r, "favicon:"+s.clientIP(r), 60, time.Minute) {
+		s.fail(w, r, domain.NewError(http.StatusTooManyRequests, "rate_limit", "too many favicon requests"))
+		return
+	}
 	domainName := strings.TrimSpace(chi.URLParam(r, "domain"))
 	domainName = strings.TrimSuffix(strings.ToLower(domainName), ".")
 	if domainName == "" || strings.ContainsAny(domainName, "/\\") {
@@ -39,7 +43,7 @@ func (s *Server) favicon(w http.ResponseWriter, r *http.Request) {
 	if err != nil || !looksLikeImage(body) {
 		body, contentType, err = s.discoverFavicon(r, root)
 	}
-	if err != nil || len(body) == 0 {
+	if err != nil || len(body) == 0 || !looksLikeImage(body) {
 		s.fail(w, r, domain.NotFound("favicon not found"))
 		return
 	}
@@ -129,6 +133,8 @@ func (s *Server) writeIcon(w http.ResponseWriter, r *http.Request, entry iconCac
 	w.Header().Set("Cache-Control", "public, max-age=604800, immutable")
 	w.Header().Set("ETag", etag)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	w.Header().Set("Content-Disposition", `attachment; filename="favicon"`)
 	_, _ = w.Write(entry.data)
 }
 
@@ -140,8 +146,7 @@ func looksLikeImage(data []byte) bool {
 		bytes.HasPrefix(data, []byte("\xff\xd8")) ||
 		bytes.HasPrefix(data, []byte("GIF8")) ||
 		bytes.HasPrefix(data, []byte("\x00\x00\x01\x00")) ||
-		bytes.HasPrefix(data, []byte("<svg")) ||
-		bytes.HasPrefix(data, []byte("RIFF"))
+		(bytes.HasPrefix(data, []byte("RIFF")) && len(data) > 12 && bytes.Equal(data[8:12], []byte("WEBP")))
 }
 
 func detectIconType(data []byte) string {
@@ -154,14 +159,15 @@ func detectIconType(data []byte) string {
 		return "image/gif"
 	case bytes.HasPrefix(data, []byte("\x00\x00\x01\x00")):
 		return "image/x-icon"
-	case bytes.HasPrefix(data, []byte("<svg")):
-		return "image/svg+xml"
 	default:
-		return "image/x-icon"
+		return "application/octet-stream"
 	}
 }
 
 func (s *Server) render(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.requireUser(w, r); !ok {
+		return
+	}
 	target := strings.TrimSpace(r.URL.Query().Get("url"))
 	if target == "" {
 		if encoded := strings.TrimPrefix(chi.URLParam(r, "*"), "/"); encoded != "" {
@@ -174,9 +180,8 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, domain.Validation("url", "url is required"))
 		return
 	}
-	u, err := url.Parse(target)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
-		s.fail(w, r, domain.Validation("url", "url must be http(s)"))
+	if _, err := archive.ValidatePublicURL(target); err != nil {
+		s.fail(w, r, domain.Validation("url", "url must be a public http(s) URL"))
 		return
 	}
 	if s.cfg.RenderURL == "" {

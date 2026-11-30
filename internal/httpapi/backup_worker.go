@@ -9,8 +9,28 @@ import (
 // StartBackgroundWorkers starts timers that should run once for the process.
 // It is separated from New so tests and handlers never spawn workers.
 func (s *Server) StartBackgroundWorkers(ctx context.Context) {
+	go s.limiterCleanupLoop(ctx)
 	if s.cfg.AutoBackup {
 		go s.autoBackupLoop(ctx)
+	}
+}
+
+func (s *Server) limiterCleanupLoop(ctx context.Context) {
+	ticker := time.NewTicker(time.Minute)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case now := <-ticker.C:
+			s.limiter.mu.Lock()
+			for key, w := range s.limiter.windows {
+				if now.Sub(w.start) > 2*time.Hour {
+					delete(s.limiter.windows, key)
+				}
+			}
+			s.limiter.mu.Unlock()
+		}
 	}
 }
 
@@ -57,6 +77,9 @@ func (s *Server) autoBackupSweep(ctx context.Context) {
 }
 
 func (s *Server) pruneBackups(ctx context.Context, userID int64) {
+	if s.cfg.BackupRetention < 1 {
+		return
+	}
 	items, err := s.store.ListBackups(ctx, userID)
 	if err != nil {
 		return

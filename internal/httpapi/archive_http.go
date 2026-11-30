@@ -25,12 +25,38 @@ func (s *Server) scheduleArchive(userID, id int64, link string) {
 			go s.archiveWorker()
 		}
 	})
-	s.archiveJobs <- archiveJob{userID: userID, id: id, link: link}
+	s.archiveMu.Lock()
+	if s.archiveUsers[userID] >= 5 {
+		s.archiveMu.Unlock()
+		s.log.Warn("per-user archive queue full; dropping capture", "user_id", userID, "raindrop_id", id)
+		return
+	}
+	s.archiveUsers[userID]++
+	s.archiveMu.Unlock()
+	select {
+	case s.archiveJobs <- archiveJob{userID: userID, id: id, link: link}:
+	default:
+		s.archiveMu.Lock()
+		s.archiveUsers[userID]--
+		s.archiveMu.Unlock()
+		s.log.Warn("archive queue full; dropping capture", "user_id", userID, "raindrop_id", id)
+	}
+}
+
+func (s *Server) archiveDone(userID int64) {
+	s.archiveMu.Lock()
+	if s.archiveUsers[userID] > 0 {
+		s.archiveUsers[userID]--
+	}
+	s.archiveMu.Unlock()
 }
 
 func (s *Server) archiveWorker() {
 	for job := range s.archiveJobs {
-		s.captureArchive(job)
+		func() {
+			defer s.archiveDone(job.userID)
+			s.captureArchive(job)
+		}()
 	}
 }
 

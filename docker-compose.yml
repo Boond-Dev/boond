@@ -22,7 +22,7 @@ x-boond-build: &boond-build
 # container network differs from the host.
 x-boond-env: &boond-env
   BOOND_ADDR: ":8080"
-  BOOND_DATABASE_URL: postgres://boond:boond@postgres:5432/boond?sslmode=disable
+  BOOND_DATABASE_URL: postgres://boond:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/boond?sslmode=disable
   # Local media root; /data is the only writable path in the image.
   BOOND_STORAGE_PATH: /data/media
 
@@ -33,7 +33,7 @@ services:
     environment:
       POSTGRES_DB: boond
       POSTGRES_USER: boond
-      POSTGRES_PASSWORD: boond
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
     # Modest dev-box tuning; raise for real workloads.
     command:
       - postgres
@@ -43,7 +43,7 @@ services:
       - max_connections=100
     ports:
       # Left side is the host port; change it if 5432 is already taken.
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -62,7 +62,7 @@ services:
     environment:
       <<: *boond-env
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     volumes:
       # Local media (BOOND_STORAGE_PATH above) survives `docker compose down`.
       - boond-data:/data
@@ -72,9 +72,12 @@ services:
     command: ["serve"]
     # Give the server time to drain in-flight uploads on SIGTERM.
     stop_grace_period: 30s
-    # No container healthcheck yet: the distroless image ships no shell or curl.
-    # It will use `boond healthcheck --url=http://127.0.0.1:8080/healthz` once
-    # that subcommand exists.
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/boond", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
 
   # Published web client. It reads these connection values at container start
   # and writes /config.js, so no image rebuild is needed to point it at another
@@ -88,7 +91,7 @@ services:
       BOOND_PUBLIC_PAGE_BASE: ${BOOND_PUBLIC_PAGE_BASE:-http://localhost:8080}
       BOOND_APP_HOST: ${BOOND_APP_HOST:-localhost}
     ports:
-      - "${BOOND_SITE_PORT:-3000}:80"
+      - "127.0.0.1:${BOOND_SITE_PORT:-3000}:80"
     depends_on:
       - boond
     security_opt:
@@ -127,9 +130,8 @@ services:
       postgres:
         condition: service_healthy
     ports:
-      - "8081:8080"
+      - "127.0.0.1:8081:8080"
 
 volumes:
   pgdata:
   boond-data:
-

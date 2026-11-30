@@ -1,6 +1,9 @@
 # Backup format
 
-Boond backups are generated from **Settings → Backups** or `GET /v1/backup`.
+Boond backups are generated from **Settings → Backups** or `POST /v1/backup`.
+The request returns a job id; poll `GET /v1/backups` until the backup is `ready`.
+Tests and small scripts can pass `?wait=1` to build synchronously. A per-user rate
+limit and a global generation slot prevent backup floods.
 A backup directory contains three files:
 
 | File | Purpose |

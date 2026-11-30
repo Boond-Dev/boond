@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -31,22 +32,28 @@ type ctxKey string
 const (
 	userKey    ctxKey = "user"
 	cookieKey  ctxKey = "cookie-auth"
+	scopeKey   ctxKey = "oauth-scopes"
 	requestKey ctxKey = "request-id"
 )
 
 type Server struct {
-	cfg         config.Config
-	store       *store.Store
-	blobs       *blob.Local
-	log         *slog.Logger
-	router      http.Handler
-	limiter     *limiter
-	mailer      *mailer.Mailer
-	s3          *s3backup.Client
-	iconMu      sync.Mutex
-	iconCache   map[string]iconCacheEntry
-	archiveJobs chan archiveJob
-	archiveOnce sync.Once
+	cfg          config.Config
+	store        *store.Store
+	blobs        *blob.Local
+	log          *slog.Logger
+	router       http.Handler
+	limiter      *limiter
+	trusted      []*net.IPNet
+	mailer       *mailer.Mailer
+	s3           *s3backup.Client
+	iconMu       sync.Mutex
+	iconCache    map[string]iconCacheEntry
+	imageSlots   chan struct{}
+	backupSlots  chan struct{}
+	archiveJobs  chan archiveJob
+	archiveOnce  sync.Once
+	archiveMu    sync.Mutex
+	archiveUsers map[int64]int
 }
 
 type limiter struct {
@@ -71,10 +78,18 @@ func New(cfg config.Config, st *store.Store, log *slog.Logger) *Server {
 	}
 	s := &Server{
 		cfg: cfg, store: st, log: log, s3: s3,
-		limiter:     &limiter{windows: map[string]*window{}, limit: cfg.RateLimitPerMin},
-		mailer:      mailer.New(cfg.SMTPHost, cfg.SMTPPort, cfg.SMTPUsername, cfg.SMTPPassword, cfg.SMTPFrom, cfg.SMTPImplicitTLS, cfg.SMTPStartTLS),
-		iconCache:   map[string]iconCacheEntry{},
-		archiveJobs: make(chan archiveJob, 4096),
+		limiter:      &limiter{windows: map[string]*window{}, limit: cfg.RateLimitPerMin},
+		mailer:       mailer.New(cfg.SMTPHost, cfg.SMTPPort, cfg.SMTPUsername, cfg.SMTPPassword, cfg.SMTPFrom, cfg.SMTPImplicitTLS, cfg.SMTPStartTLS),
+		iconCache:    map[string]iconCacheEntry{},
+		imageSlots:   make(chan struct{}, 2),
+		backupSlots:  make(chan struct{}, 1),
+		archiveJobs:  make(chan archiveJob, 4096),
+		archiveUsers: map[int64]int{},
+	}
+	for _, raw := range cfg.TrustedProxies {
+		if _, network, err := net.ParseCIDR(raw); err == nil {
+			s.trusted = append(s.trusted, network)
+		}
 	}
 	if cfg.StoragePath != "" {
 		if b, err := blob.NewLocal(cfg.StoragePath); err == nil {
@@ -94,11 +109,13 @@ func (s *Server) routes() http.Handler {
 	r.Use(s.recoverer)
 	r.Use(s.requestID)
 	r.Use(s.logRequests)
+	r.Use(s.securityHeaders)
 	r.Use(s.cors)
 	r.Use(s.bodyLimit)
+	r.Use(s.rateLimit)
+	r.Use(s.collectionAccessCache)
 	r.Use(s.authenticate)
 	r.Use(s.csrf)
-	r.Use(s.rateLimit)
 
 	r.Get("/healthz", s.health)
 	r.Get("/readyz", s.ready)
@@ -151,6 +168,7 @@ func (s *Server) apiRoutes(r chi.Router) {
 	r.Route("/import", s.importRoutes)
 	r.Get("/backups", s.backupsList)
 	r.Get("/backup", s.backupGenerate)
+	r.Post("/backup", s.backupGenerate)
 	r.Get("/backup/{id}.{format}", s.backupDownload)
 	r.Get("/highlights", s.highlightsList)
 	r.Get("/highlights/{collectionId}", s.highlightsList)
@@ -165,6 +183,7 @@ func (s *Server) authRoutes(r chi.Router) {
 	r.Post("/email/recover", s.recoverPassword)
 	r.Post("/email/confirm", s.confirmEmail)
 	r.Get("/logout", s.logout)
+	r.Post("/logout", s.logout)
 	r.Post("/jwt", s.jwtExchange)
 	r.Get("/jwt", s.jwtHandoff)
 	r.Post("/tfa/{challenge}", s.tfaLogin)
@@ -178,6 +197,8 @@ func (s *Server) userRoutes(r chi.Router) {
 	r.Get("/", s.getUser)
 	r.Put("/", s.updateUser)
 	r.Get("/stats", s.userStats)
+	r.Get("/sessions", s.sessionsList)
+	r.Delete("/sessions/{id}", s.revokeSession)
 	r.Get("/subscription", s.subscription)
 	r.Post("/subscription/google_restore", s.iapStub)
 	r.Post("/subscription/apple_restore", s.iapStub)
@@ -373,6 +394,34 @@ func (s *Server) cors(next http.Handler) http.Handler {
 	})
 }
 
+func extendWriteDeadline(w http.ResponseWriter, d time.Duration) {
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(d))
+}
+
+func extendReadDeadline(w http.ResponseWriter, d time.Duration) {
+	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(d))
+}
+
+func (s *Server) collectionAccessCache(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(w, r.WithContext(store.WithAccessCache(r.Context())))
+	})
+}
+
+func (s *Server) securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+		if s.cfg.SecureCookies {
+			h.Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 func (s *Server) bodyLimit(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Body != nil && r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -393,8 +442,12 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 		)
 		if h := r.Header.Get("Authorization"); strings.HasPrefix(strings.ToLower(h), "bearer ") {
 			token := strings.TrimSpace(h[7:])
-			if u, err := s.store.GetUserByBearerHash(r.Context(), auth.HashToken(token)); err == nil {
+			hash := auth.HashToken(token)
+			if u, err := s.store.GetUserByBearerHash(r.Context(), hash); err == nil {
 				user = u
+				if scopes, err := s.store.BearerScopes(r.Context(), hash); err == nil {
+					r = r.WithContext(context.WithValue(r.Context(), scopeKey, scopes))
+				}
 			}
 		} else if c, err := r.Cookie(s.cfg.CookieName); err == nil && c.Value != "" {
 			viaCookie = true
@@ -434,7 +487,7 @@ func (s *Server) csrf(next http.Handler) http.Handler {
 
 func (s *Server) rateLimit(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		key := "ip:" + clientIP(r)
+		key := "ip:" + s.clientIP(r)
 		if u := userFrom(r.Context()); u != nil {
 			key = fmt.Sprintf("user:%d", u.ID)
 		}
@@ -448,18 +501,75 @@ func (s *Server) rateLimit(next http.Handler) http.Handler {
 }
 
 func (l *limiter) allow(key string, now time.Time) bool {
+	return l.allowN(key, l.limit, time.Minute, now)
+}
+
+func (l *limiter) allowN(key string, limit int, duration time.Duration, now time.Time) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if len(l.windows) > 100_000 {
+		for k, w := range l.windows {
+			if now.Sub(w.start) > 10*time.Minute {
+				delete(l.windows, k)
+			}
+		}
+	}
 	w := l.windows[key]
-	if w == nil || now.Sub(w.start) >= time.Minute {
+	if w == nil || now.Sub(w.start) >= duration {
 		l.windows[key] = &window{start: now, count: 1}
 		return true
 	}
-	if w.count >= l.limit {
+	if w.count >= limit {
 		return false
 	}
 	w.count++
 	return true
+}
+
+func (s *Server) limit(r *http.Request, key string, limit int, window time.Duration) bool {
+	return s.limiter.allowN(key, limit, window, time.Now())
+}
+
+func (s *Server) clientIP(r *http.Request) string {
+	remote := hostOnly(r.RemoteAddr)
+	if !s.isTrustedProxy(remote) {
+		return remote
+	}
+	forwarded := r.Header.Get("X-Forwarded-For")
+	if strings.TrimSpace(forwarded) == "" {
+		forwarded = r.Header.Get("X-Real-IP")
+	}
+	parts := strings.Split(forwarded, ",")
+	for i := len(parts) - 1; i >= 0; i-- {
+		ip := hostOnly(strings.TrimSpace(parts[i]))
+		if ip == "" {
+			continue
+		}
+		if !s.isTrustedProxy(ip) {
+			return ip
+		}
+	}
+	return remote
+}
+
+func (s *Server) isTrustedProxy(raw string) bool {
+	ip := net.ParseIP(raw)
+	if ip == nil {
+		return false
+	}
+	for _, network := range s.trusted {
+		if network.Contains(ip) {
+			return true
+		}
+	}
+	return false
+}
+
+func hostOnly(hostport string) string {
+	if host, _, err := net.SplitHostPort(hostport); err == nil {
+		return host
+	}
+	return strings.Trim(hostport, "[]")
 }
 
 // ---- helpers ----
@@ -469,13 +579,69 @@ func userFrom(ctx context.Context) *domain.User {
 	return u
 }
 
+func (s *Server) requireSessionUser(w http.ResponseWriter, r *http.Request) (*domain.User, bool) {
+	if viaCookie, _ := r.Context().Value(cookieKey).(bool); !viaCookie {
+		s.fail(w, r, domain.NewError(http.StatusForbidden, "session_required", "browser session required"))
+		return nil, false
+	}
+	return s.requireUser(w, r)
+}
+
 func (s *Server) requireUser(w http.ResponseWriter, r *http.Request) (*domain.User, bool) {
 	u := userFrom(r.Context())
 	if u == nil {
 		s.fail(w, r, domain.Unauthorized("Unauthorized"))
 		return nil, false
 	}
+	if viaCookie, _ := r.Context().Value(cookieKey).(bool); !viaCookie {
+		scopes, _ := r.Context().Value(scopeKey).([]string)
+		if !scopeAllows(scopes, r.URL.Path) {
+			s.fail(w, r, domain.NewError(http.StatusForbidden, "insufficient_scope", "OAuth token lacks the required scope"))
+			return nil, false
+		}
+	}
 	return u, true
+}
+
+func scopeAllows(scopes []string, apiPath string) bool {
+	if len(scopes) == 0 {
+		return false
+	}
+	for _, scope := range scopes {
+		if scope == "*" || scope == "read" || scope == "write" {
+			return true
+		}
+	}
+	required := ""
+	switch {
+	case strings.Contains(apiPath, "/raindrop"):
+		required = "raindrops"
+	case strings.Contains(apiPath, "/collection"):
+		required = "collections"
+	case strings.Contains(apiPath, "/tag") || strings.Contains(apiPath, "/tags"):
+		required = "tags"
+	case strings.Contains(apiPath, "/filter"):
+		required = "filters"
+	case strings.Contains(apiPath, "/highlight"):
+		required = "highlights"
+	case strings.Contains(apiPath, "/import"):
+		required = "import"
+	case strings.Contains(apiPath, "/backup"):
+		required = "backups"
+	case strings.Contains(apiPath, "/user"):
+		required = "user"
+	case strings.Contains(apiPath, "/oauth"):
+		required = "user"
+	}
+	if required == "" {
+		return true
+	}
+	for _, scope := range scopes {
+		if scope == required {
+			return true
+		}
+	}
+	return false
 }
 
 func isExtensionOrigin(origin string) bool {
@@ -485,13 +651,6 @@ func isExtensionOrigin(origin string) bool {
 }
 
 func (s *Server) originAllowed(origin string) bool {
-	// Browser extensions have per-install/per-store origins. The extension is a
-	// first-class client and host access is granted by the user during setup.
-	// Accept extension schemes for CORS and CSRF; website origins still need an
-	// explicit allowlist entry.
-	if isExtensionOrigin(origin) {
-		return true
-	}
 	for _, allowed := range s.cfg.AllowedOrigins {
 		allowed = strings.TrimRight(allowed, "/")
 		origin = strings.TrimRight(origin, "/")
@@ -510,25 +669,19 @@ func (s *Server) originAllowed(origin string) bool {
 	return false
 }
 
-func clientIP(r *http.Request) string {
-	if r.RemoteAddr == "" {
-		return ""
+func (s *Server) sameSiteMode() http.SameSite {
+	switch strings.ToLower(s.cfg.CookieSameSite) {
+	case "none":
+		return http.SameSiteNoneMode
+	case "strict":
+		return http.SameSiteStrictMode
+	default:
+		return http.SameSiteLaxMode
 	}
-	host := r.RemoteAddr
-	if i := strings.LastIndex(host, ":"); i > 0 {
-		host = host[:i]
-	}
-	return host
 }
 
 func (s *Server) writeSessionCookie(w http.ResponseWriter, token string) {
-	sameSite := http.SameSiteLaxMode
-	switch strings.ToLower(s.cfg.CookieSameSite) {
-	case "none":
-		sameSite = http.SameSiteNoneMode
-	case "strict":
-		sameSite = http.SameSiteStrictMode
-	}
+	sameSite := s.sameSiteMode()
 	http.SetCookie(w, &http.Cookie{
 		Name:     s.cfg.CookieName,
 		Value:    token,
@@ -550,7 +703,7 @@ func (s *Server) clearSessionCookie(w http.ResponseWriter) {
 		MaxAge:   -1,
 		HttpOnly: true,
 		Secure:   s.cfg.SecureCookies,
-		SameSite: http.SameSiteLaxMode,
+		SameSite: s.sameSiteMode(),
 	})
 }
 
@@ -607,8 +760,16 @@ func (s *Server) ready(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"status": "ready"})
 }
 
+var (
+	BuildVersion = "0.1.0-dev"
+	BuildCommit  = "dev"
+	BuildDate    = "unknown"
+)
+
 func (s *Server) version(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"name": "boond", "version": "0.1.0-dev"})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"name": "boond", "version": BuildVersion, "commit": BuildCommit, "date": BuildDate,
+	})
 }
 
 func (s *Server) robots(w http.ResponseWriter, r *http.Request) {

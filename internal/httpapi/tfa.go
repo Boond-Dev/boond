@@ -29,6 +29,10 @@ func (s *Server) tfaLogin(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, domain.Validation("body", "invalid JSON body"))
 		return
 	}
+	if !s.limit(r, "tfa-login:"+s.clientIP(r), 10, 5*time.Minute) {
+		s.fail(w, r, domain.NewError(http.StatusTooManyRequests, "tfa_locked", "too many attempts"))
+		return
+	}
 	token := pathParam(r, "challenge")
 	claims, err := auth.VerifyToken(s.cfg.JWTSecret, "boond-tfa", token)
 	if err != nil {
@@ -47,6 +51,9 @@ func (s *Server) tfaLogin(w http.ResponseWriter, r *http.Request) {
 	u, err := s.store.GetUserByID(r.Context(), ch.UserID)
 	if err != nil {
 		s.fail(w, r, domain.Unauthorized("invalid challenge"))
+		return
+	}
+	if !s.tfaAvailable(w, r, u) {
 		return
 	}
 	if !s.verifyTFA(r, u, req.Code) {
@@ -91,8 +98,18 @@ func (s *Server) tfaDisableAtLogin(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, domain.Unauthorized("invalid challenge"))
 		return
 	}
+	if ch.Locked != nil && ch.Locked.After(time.Now()) {
+		s.fail(w, r, domain.NewError(http.StatusTooManyRequests, "tfa_locked", "too many attempts"))
+		return
+	}
 	u, err := s.store.GetUserByID(r.Context(), ch.UserID)
-	if err != nil || !s.verifyTFA(r, u, req.Code) {
+	if err != nil || !s.tfaAvailable(w, r, u) {
+		if err != nil {
+			s.fail(w, r, domain.Unauthorized("invalid challenge"))
+		}
+		return
+	}
+	if !s.verifyTFA(r, u, req.Code) {
 		s.store.FailTFAChallenge(r.Context(), ch.JTI)
 		s.fail(w, r, domain.Unauthorized("invalid code"))
 		return
@@ -110,8 +127,16 @@ func (s *Server) tfaDisableAtLogin(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) tfaSetup(w http.ResponseWriter, r *http.Request) {
-	u, ok := s.requireUser(w, r)
+	u, ok := s.requireSessionUser(w, r)
 	if !ok {
+		return
+	}
+	if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" && site != "none" {
+		s.fail(w, r, domain.Forbidden("cross-site 2FA setup is not allowed"))
+		return
+	}
+	if !s.limit(r, "tfa-setup:"+fmt.Sprint(u.ID), 10, time.Hour) {
+		s.fail(w, r, domain.NewError(http.StatusTooManyRequests, "rate_limit", "too many 2FA setup attempts"))
 		return
 	}
 	if u.TFA.Enabled {
@@ -125,7 +150,7 @@ func (s *Server) tfaSetup(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, domain.Internal(err))
 			return
 		}
-		sealed, err := auth.Seal(s.cfg.JWTSecret, key.Secret())
+		sealed, err := auth.Seal(s.cfg.SealingKey, key.Secret())
 		if err != nil {
 			s.fail(w, r, domain.Internal(err))
 			return
@@ -137,7 +162,7 @@ func (s *Server) tfaSetup(w http.ResponseWriter, r *http.Request) {
 		pending = sealed
 		u.TOTPPending = sealed
 	}
-	secret, err := auth.Open(s.cfg.JWTSecret, pending)
+	secret, err := auth.Open(s.cfg.SealingKey, pending)
 	if err != nil {
 		s.fail(w, r, domain.Internal(err))
 		return
@@ -171,7 +196,7 @@ func qrPNG(uri string) ([]byte, error) {
 }
 
 func (s *Server) tfaEnable(w http.ResponseWriter, r *http.Request) {
-	u, ok := s.requireUser(w, r)
+	u, ok := s.requireSessionUser(w, r)
 	if !ok {
 		return
 	}
@@ -186,7 +211,7 @@ func (s *Server) tfaEnable(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, domain.Validation("code", "no pending 2FA setup"))
 		return
 	}
-	secret, err := auth.Open(s.cfg.JWTSecret, u.TOTPPending)
+	secret, err := auth.Open(s.cfg.SealingKey, u.TOTPPending)
 	if err != nil || !totp.Validate(req.Code, secret) {
 		s.fail(w, r, domain.Unauthorized("invalid code"))
 		return
@@ -202,11 +227,12 @@ func (s *Server) tfaEnable(w http.ResponseWriter, r *http.Request) {
 		codes = append(codes, code)
 		hashes = append(hashes, recoveryHash(code))
 	}
-	sealed, _ := auth.Seal(s.cfg.JWTSecret, secret)
+	sealed, _ := auth.Seal(s.cfg.SealingKey, secret)
 	if err := s.store.EnableTFA(r.Context(), u.ID, sealed, hashes); err != nil {
 		s.fail(w, r, domain.Internal(err))
 		return
 	}
+	_, _ = s.store.AcceptTOTPStep(r.Context(), u.ID, time.Now().Unix()/30-1)
 	fresh, err := s.store.GetUserByID(r.Context(), u.ID)
 	if err != nil {
 		s.fail(w, r, domain.Internal(err))
@@ -218,7 +244,7 @@ func (s *Server) tfaEnable(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) tfaDisable(w http.ResponseWriter, r *http.Request) {
-	u, ok := s.requireUser(w, r)
+	u, ok := s.requireSessionUser(w, r)
 	if !ok {
 		return
 	}
@@ -229,7 +255,13 @@ func (s *Server) tfaDisable(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, domain.Validation("body", "invalid JSON body"))
 		return
 	}
-	if !u.TFA.Enabled || !s.verifyTFA(r, u, req.Code) {
+	if !u.TFA.Enabled || !s.tfaAvailable(w, r, u) {
+		if !u.TFA.Enabled {
+			s.fail(w, r, domain.Unauthorized("2FA is not enabled"))
+		}
+		return
+	}
+	if !s.verifyTFA(r, u, req.Code) {
 		s.fail(w, r, domain.Unauthorized("invalid code"))
 		return
 	}
@@ -240,18 +272,46 @@ func (s *Server) tfaDisable(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"result": true})
 }
 
+func (s *Server) tfaAvailable(w http.ResponseWriter, r *http.Request, u *domain.User) bool {
+	_, locked, _, err := s.store.TFAState(r.Context(), u.ID)
+	if err != nil {
+		s.fail(w, r, domain.Internal(err))
+		return false
+	}
+	if locked != nil && locked.After(time.Now()) {
+		s.fail(w, r, domain.NewError(http.StatusTooManyRequests, "tfa_locked", "too many 2FA attempts"))
+		return false
+	}
+	return true
+}
+
 func (s *Server) verifyTFA(r *http.Request, u *domain.User, code string) bool {
 	code = strings.TrimSpace(code)
 	if code == "" {
+		s.store.RecordTFAFailure(r.Context(), u.ID)
 		return false
 	}
 	if u.TOTPSecret != "" {
-		if secret, err := auth.Open(s.cfg.JWTSecret, u.TOTPSecret); err == nil && totp.Validate(code, secret) {
-			return true
+		secret, err := auth.Open(s.cfg.SealingKey, u.TOTPSecret)
+		if err == nil && totp.Validate(code, secret) {
+			step := time.Now().Unix() / 30
+			accepted, err := s.store.AcceptTOTPStep(r.Context(), u.ID, step)
+			if err == nil && accepted {
+				s.store.ClearTFAFailures(r.Context(), u.ID)
+				return true
+			}
+			// A valid code at the same/earlier step is a replay.
+			s.store.RecordTFAFailure(r.Context(), u.ID)
+			return false
 		}
 	}
-	ok, _ := s.store.UseRecoveryCode(r.Context(), u.ID, recoveryHash(code))
-	return ok
+	ok, err := s.store.ConsumeRecoveryCode(r.Context(), u.ID, recoveryHash(code))
+	if err == nil && ok {
+		s.store.ClearTFAFailures(r.Context(), u.ID)
+		return true
+	}
+	s.store.RecordTFAFailure(r.Context(), u.ID)
+	return false
 }
 
 func recoveryHash(code string) string {
@@ -307,16 +367,27 @@ func (s *Server) jwtExchange(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) doneURIAllowed(raw string) bool {
+	// Only absolute URLs on an explicitly allowed origin. Relative URLs were a
+	// redirect bypass (`/\evil.example`); the app origin is already in the
+	// allowlist, so clients do not need them here.
+	if strings.TrimSpace(raw) != raw || raw == "" || strings.ContainsAny(raw, "\r\n\t\\#") ||
+		strings.Contains(strings.ToLower(raw), "%5c") {
+		return false
+	}
 	if strings.HasPrefix(raw, "/") && !strings.HasPrefix(raw, "//") {
 		return true
 	}
 	u, err := url.Parse(raw)
-	if err != nil || u.Scheme == "" || u.Host == "" {
+	if err != nil || u.Scheme == "" || u.Host == "" || u.User != nil || u.Fragment != "" ||
+		strings.ContainsAny(u.Path, "\r\n\t\\") {
+		return false
+	}
+	if u.Scheme != "https" && u.Scheme != "http" {
 		return false
 	}
 	for _, allowed := range s.cfg.JWTDoneURIs {
 		a, err := url.Parse(allowed)
-		if err != nil {
+		if err != nil || a.Scheme == "" || a.Host == "" {
 			continue
 		}
 		if strings.EqualFold(u.Scheme, a.Scheme) && strings.EqualFold(u.Host, a.Host) {

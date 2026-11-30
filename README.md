@@ -1,6 +1,7 @@
 # Boond
 
-New here? Start with [START_HERE.md](START_HERE.md).
+New here? Start with [`START_HERE.md`](START_HERE.md). Security remediation is tracked
+in [`AUDIT_RESPONSE.md`](AUDIT_RESPONSE.md).
 
 <p align="center"><img src="assets/boond-logo.svg" alt="Boond" width="160" height="160"></p>
 
@@ -110,12 +111,15 @@ Requires Go 1.27+ and PostgreSQL 16+. Docker is the quickest path:
 
 ```sh
 cp .env.example .env
+# Set POSTGRES_PASSWORD and BOOND_ADMIN_PASSWORD (12+ chars) in .env.
 docker compose up -d --build
-curl http://localhost:8080/healthz
+curl http://127.0.0.1:8080/healthz
 ```
 
-The web UI is served at <http://localhost:3000>. The API is at
-<http://localhost:8080>, and the default `.env.example` points both at each other.
+The reference compose ports bind to loopback only: web at
+<http://127.0.0.1:3000> and API at <http://127.0.0.1:8080>. For a public
+deployment, put a TLS reverse proxy in front of the API/web origins and add its
+CIDRs to `BOOND_TRUSTED_PROXIES`; do not expose PostgreSQL.
 
 Without Docker, point `BOOND_DATABASE_URL` at any PostgreSQL 16+ database and run:
 
@@ -124,9 +128,17 @@ go run ./cmd/boond migrate
 go run ./cmd/boond serve
 ```
 
-The first account is created through `POST /v1/auth/email/signup`. To bootstrap an
-account at boot instead, set `BOOND_BOOTSTRAP_EMAIL`, `BOOND_BOOTSTRAP_USER`, and
-`BOOND_BOOTSTRAP_PASSWORD` (8+ characters).
+Registration defaults to **closed**. Create the first administrator with
+`BOOND_ADMIN_USER`, `BOOND_ADMIN_EMAIL`, and a 12+ character
+`BOOND_ADMIN_PASSWORD`, or run after boot:
+
+```sh
+BOOND_ADMIN_PASSWORD='...' go run ./cmd/boond admin create
+```
+
+To enable self-service registration, set `BOOND_SIGNUP=open` (or `invite` with
+`BOOND_SIGNUP_INVITE_CODE`). Email confirmation defaults to on when SMTP is
+configured; the first admin is confirmed automatically.
 
 Database migrations are embedded in the binary and applied by `serve` unless
 `BOOND_MIGRATE_ON_START=false`.

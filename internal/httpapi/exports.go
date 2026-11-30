@@ -16,6 +16,14 @@ import (
 	"github.com/boond-dev/server/internal/domain"
 )
 
+func csvSafe(v string) string {
+	trimmed := strings.TrimLeft(v, "\t\r\n ")
+	if trimmed != "" && strings.ContainsRune("=+-@", rune(trimmed[0])) {
+		return "'" + v
+	}
+	return v
+}
+
 func (s *Server) exportRaindrops(w http.ResponseWriter, r *http.Request) {
 	u, ok := s.requireUser(w, r)
 	if !ok {
@@ -228,8 +236,8 @@ func (s *Server) exportBuffers(items []*domain.Raindrop, collections []*domain.C
 		}
 		highlights, _ := json.Marshal(item.Highlights)
 		_ = cw.Write([]string{
-			strconv.FormatInt(item.ID, 10), item.Title, item.Note, item.Excerpt, item.Link,
-			folder, strings.Join(item.Tags, ","),
+			strconv.FormatInt(item.ID, 10), csvSafe(item.Title), csvSafe(item.Note), csvSafe(item.Excerpt), item.Link,
+			csvSafe(folder), csvSafe(strings.Join(item.Tags, ",")),
 			item.Created.UTC().Format(time.RFC3339), item.Cover, string(highlights),
 			strconv.FormatBool(item.Important), item.LastUpdate.UTC().Format(time.RFC3339),
 		})

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/mail"
 	"regexp"
 	"strings"
 	"time"
@@ -144,6 +145,17 @@ func (s *Store) GetUserBySessionHash(ctx context.Context, hash []byte) (*domain.
 	return u, nil
 }
 
+func (s *Store) BearerScopes(ctx context.Context, hash []byte) ([]string, error) {
+	var scope []string
+	err := s.DB.QueryRow(ctx, `SELECT scope FROM oauth_tokens
+		WHERE access_hash=$1 AND revoked_at IS NULL
+		  AND (access_expires_at IS NULL OR access_expires_at > now())`, hash).Scan(&scope)
+	if err != nil {
+		return nil, err
+	}
+	return scope, nil
+}
+
 func (s *Store) GetUserByBearerHash(ctx context.Context, hash []byte) (*domain.User, error) {
 	row := s.DB.QueryRow(ctx, `SELECT `+userColumns+` FROM users u
 		JOIN oauth_tokens t ON t.user_id = u.id
@@ -167,6 +179,9 @@ func (s *Store) CreateUser(ctx context.Context, username, email, fullName, passw
 	username = trim(username)
 	email = trim(email)
 	fullName = trim(fullName)
+	if addr, err := mail.ParseAddress(email); err == nil && addr.Address != "" {
+		email = strings.ToLower(addr.Address)
+	}
 	if username == "" || email == "" {
 		return nil, domain.Validation("email", "email required")
 	}
@@ -227,6 +242,37 @@ func (s *Store) SaveUser(ctx context.Context, u *domain.User) error {
 	}
 	u.LastUpdate = domain.NewTime(updated)
 	return s.RefreshStats(ctx, u.ID)
+}
+
+func (s *Store) SetUsername(ctx context.Context, id int64, name string) error {
+	_, err := s.DB.Exec(ctx, `UPDATE users SET username=$2, updated_at=now(),
+		last_action=nextval('last_action_seq') WHERE id=$1 AND deleted_at IS NULL`, id, name)
+	return err
+}
+
+func (s *Store) SetFullName(ctx context.Context, id int64, fullName string) error {
+	_, err := s.DB.Exec(ctx, `UPDATE users SET full_name=$2, updated_at=now(),
+		last_action=nextval('last_action_seq') WHERE id=$1 AND deleted_at IS NULL`, id, fullName)
+	return err
+}
+
+func (s *Store) SetEmail(ctx context.Context, id int64, email string) error {
+	_, err := s.DB.Exec(ctx, `UPDATE users SET email=$2, email_md5=$3, email_confirmed=FALSE,
+		updated_at=now(), last_action=nextval('last_action_seq')
+		WHERE id=$1 AND deleted_at IS NULL`, id, email, platform.EmailMD5(email))
+	return err
+}
+
+func (s *Store) SetAvatar(ctx context.Context, id int64, avatar string) error {
+	_, err := s.DB.Exec(ctx, `UPDATE users SET avatar=$2, updated_at=now(),
+		last_action=nextval('last_action_seq') WHERE id=$1 AND deleted_at IS NULL`, id, nullString(avatar))
+	return err
+}
+
+func (s *Store) CountAdmins(ctx context.Context) (int, error) {
+	var n int
+	err := s.DB.QueryRow(ctx, `SELECT count(*) FROM users WHERE admin=TRUE AND deleted_at IS NULL`).Scan(&n)
+	return n, err
 }
 
 func (s *Store) SetAdmin(ctx context.Context, id int64, admin bool) error {

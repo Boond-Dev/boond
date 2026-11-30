@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"image"
@@ -29,6 +30,8 @@ func (s *Server) uploadFile(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, domain.Internal(errors.New("storage is not configured")))
 		return
 	}
+	extendReadDeadline(w, 15*time.Minute)
+	extendWriteDeadline(w, 2*time.Minute)
 	r.Body = http.MaxBytesReader(w, r.Body, s.cfg.MaxUploadBytes+(2<<20))
 	if err := r.ParseMultipartForm(16 << 20); err != nil {
 		s.fail(w, r, domain.NewError(http.StatusRequestEntityTooLarge, "file_size_limit", "File size limit"))
@@ -45,15 +48,22 @@ func (s *Server) uploadFile(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{"result": false, "error": "file_size_limit", "errorMessage": "File size limit"})
 		return
 	}
-	used, quota, err := s.store.FileUsage(r.Context(), u.ID)
+	reserved, err := s.store.ReserveFileUsage(r.Context(), u.ID, header.Size)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	if used+header.Size > quota {
+	if !reserved {
 		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{"result": false, "error": "file_size_limit", "errorMessage": "File size limit"})
 		return
 	}
+	release := func() { _ = s.store.AddFileUsage(context.Background(), u.ID, -header.Size) }
+	committed := false
+	defer func() {
+		if !committed {
+			release()
+		}
+	}()
 	head := make([]byte, 512)
 	n, _ := io.ReadFull(fh, head)
 	head = head[:n]
@@ -109,7 +119,7 @@ func (s *Server) uploadFile(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	_ = s.store.AddFileUsage(r.Context(), u.ID, header.Size)
+	committed = true
 	fresh, err := s.store.GetRaindrop(r.Context(), u.ID, item.ID)
 	if err != nil {
 		s.fail(w, r, err)
@@ -128,16 +138,23 @@ func (s *Server) uploadRaindropCover(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	item, err := s.store.GetRaindrop(r.Context(), u.ID, id)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	oldCover := item.Cover
 	url, err := s.saveImage(w, r, u.ID, "covers/raindrop", fmt.Sprint(id), "cover", 20<<20, 0)
 	if err != nil {
 		writeUploadImageError(w, err)
 		return
 	}
-	item, err := s.store.SetRaindropCover(r.Context(), u.ID, id, url)
+	item, err = s.store.SetRaindropCover(r.Context(), u.ID, id, url)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
+	s.deleteMedia(u.ID, oldCover)
 	writeJSON(w, http.StatusOK, map[string]any{"result": true, "item": item})
 }
 
@@ -151,6 +168,15 @@ func (s *Server) uploadCollectionCover(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	collection, err := s.store.GetCollection(r.Context(), u.ID, id)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	oldCover := ""
+	if len(collection.Cover) > 0 {
+		oldCover = collection.Cover[0]
+	}
 	url, err := s.saveImage(w, r, u.ID, "covers/collection", fmt.Sprint(id), "cover", 20<<20, 0)
 	if err != nil {
 		writeUploadImageError(w, err)
@@ -161,6 +187,7 @@ func (s *Server) uploadCollectionCover(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.deleteMedia(u.ID, oldCover)
 	writeJSON(w, http.StatusOK, map[string]any{"result": true, "item": c})
 }
 
@@ -169,16 +196,17 @@ func (s *Server) uploadAvatar(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	oldAvatar := u.Avatar
 	url, err := s.saveImage(w, r, u.ID, "avatars", fmt.Sprint(u.ID), "avatar", 10<<20, 512)
 	if err != nil {
 		writeUploadImageError(w, err)
 		return
 	}
-	u.Avatar = url
-	if err := s.store.SaveUser(r.Context(), u); err != nil {
+	if err := s.store.SetAvatar(r.Context(), u.ID, url); err != nil {
 		s.fail(w, r, err)
 		return
 	}
+	s.deleteMedia(u.ID, oldAvatar)
 	fresh, _ := s.store.GetUserByID(r.Context(), u.ID)
 	if fresh == nil {
 		fresh = u
@@ -221,20 +249,40 @@ func (s *Server) saveImage(w http.ResponseWriter, r *http.Request, userID int64,
 		return "", errImageTooLarge
 	}
 	if square > 0 {
-		data, err = squareJPEG(data, square)
+		s.imageSlots <- struct{}{}
+		data, err = squareJPEG(data, square, s.cfg.MaxImagePixels)
+		<-s.imageSlots
 		if err != nil {
+			if errors.Is(err, errImageTooLarge) {
+				return "", errImageTooLarge
+			}
 			return "", errImageInvalid
 		}
 		ext = ".jpg"
 	}
 	key := fmt.Sprintf("%s/%d/%s/%s%s", prefix, userID, id, platform.RandomToken(8), ext)
+	reserved, err := s.store.ReserveFileUsage(r.Context(), userID, int64(len(data)))
+	if err != nil {
+		return "", err
+	}
+	if !reserved {
+		return "", errImageTooLarge
+	}
 	if _, err := s.blobs.Put(key, bytes.NewReader(data), max); err != nil {
+		_ = s.store.AddFileUsage(context.Background(), userID, -int64(len(data)))
 		return "", errImageInvalid
 	}
 	return strings.TrimRight(s.cfg.MediaURL.String(), "/") + "/" + key, nil
 }
 
-func squareJPEG(data []byte, size int) ([]byte, error) {
+func squareJPEG(data []byte, size int, maxPixels int64) ([]byte, error) {
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil {
+		return nil, err
+	}
+	if int64(cfg.Width)*int64(cfg.Height) > maxPixels || cfg.Width > 8192 || cfg.Height > 8192 {
+		return nil, errImageTooLarge
+	}
 	img, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
 		return nil, err
@@ -303,10 +351,29 @@ func (s *Server) downloadFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer f.Close()
+	extendWriteDeadline(w, 15*time.Minute)
 	w.Header().Set("Content-Type", item.File.Type)
 	w.Header().Set("Content-Disposition", contentDisposition(item.File.Name, r.URL.Query().Has("download")))
 	w.Header().Set("Cache-Control", "private, max-age=60")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
 	http.ServeContent(w, r, item.File.Name, time.Time{}, io.NewSectionReader(f, 0, size))
+}
+
+func (s *Server) deleteMedia(userID int64, raw string) {
+	if s.blobs == nil || raw == "" {
+		return
+	}
+	base := strings.TrimRight(s.cfg.MediaURL.String(), "/") + "/"
+	if !strings.HasPrefix(raw, base) {
+		return
+	}
+	key := strings.TrimPrefix(raw, base)
+	if f, size, err := s.blobs.Open(key); err == nil {
+		_ = f.Close()
+		_ = s.store.AddFileUsage(context.Background(), userID, -size)
+	}
+	_ = s.blobs.Delete(key)
 }
 
 func (s *Server) media(w http.ResponseWriter, r *http.Request) {
@@ -315,7 +382,8 @@ func (s *Server) media(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	key := strings.TrimPrefix(pathParam(r, "*"), "/")
-	if !strings.HasPrefix(key, "covers/") && !strings.HasPrefix(key, "avatars/") {
+	if !strings.HasPrefix(key, "covers/") && !strings.HasPrefix(key, "avatars/") &&
+		!strings.HasPrefix(key, "oauth-icons/") {
 		http.NotFound(w, r)
 		return
 	}
@@ -325,19 +393,25 @@ func (s *Server) media(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer f.Close()
+	extendWriteDeadline(w, 10*time.Minute)
 	ct := mime.TypeByExtension(path.Ext(key))
 	if ct == "" {
 		ct = "application/octet-stream"
 	}
 	w.Header().Set("Content-Type", ct)
 	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	// The web client can run on a different origin from the API. When that page
 	// enables COEP, cross-origin avatar/cover images need an explicit CORP grant.
 	w.Header().Set("Cross-Origin-Resource-Policy", "cross-origin")
 	http.ServeContent(w, r, filepath.Base(key), time.Time{}, io.NewSectionReader(f, 0, size))
 }
 
-func allowedUploadType(ct string) bool {
+func allowedUploadType(raw string) bool {
+	ct, _, err := mime.ParseMediaType(raw)
+	if err != nil {
+		return false
+	}
 	if strings.HasPrefix(ct, "image/") {
 		return ct != "image/svg+xml"
 	}
@@ -352,7 +426,11 @@ func allowedUploadType(ct string) bool {
 	return false
 }
 
-func fileRaindropType(ct string) string {
+func fileRaindropType(raw string) string {
+	ct, _, err := mime.ParseMediaType(raw)
+	if err != nil {
+		ct = raw
+	}
 	switch {
 	case strings.HasPrefix(ct, "image/"):
 		return "image"

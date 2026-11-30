@@ -65,6 +65,20 @@ func (s *Store) SetCollectionCover(ctx context.Context, userID, id int64, cover 
 	return s.GetCollection(ctx, userID, id)
 }
 
+// ReserveFileUsage atomically checks and reserves quota. It returns false when
+// the upload would exceed the user's quota.
+func (s *Store) ReserveFileUsage(ctx context.Context, userID, delta int64) (bool, error) {
+	if delta <= 0 {
+		return true, nil
+	}
+	tag, err := s.DB.Exec(ctx, `UPDATE users SET files_used_bytes=files_used_bytes+$2,
+		updated_at=now() WHERE id=$1 AND files_used_bytes+$2 <= files_quota_bytes`, userID, delta)
+	if err != nil {
+		return false, err
+	}
+	return tag.RowsAffected() == 1, nil
+}
+
 func (s *Store) AddFileUsage(ctx context.Context, userID, delta int64) error {
 	if delta == 0 {
 		return nil

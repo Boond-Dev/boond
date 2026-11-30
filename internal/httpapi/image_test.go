@@ -2,6 +2,8 @@ package httpapi
 
 import (
 	"bytes"
+	"encoding/binary"
+	"hash/crc32"
 	"image"
 	"image/color"
 	"image/png"
@@ -16,7 +18,7 @@ func TestSquareJPEG(t *testing.T) {
 	if err := png.Encode(&raw, src); err != nil {
 		t.Fatal(err)
 	}
-	out, err := squareJPEG(raw.Bytes(), 512)
+	out, err := squareJPEG(raw.Bytes(), 512, 25_000_000)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -26,5 +28,21 @@ func TestSquareJPEG(t *testing.T) {
 	}
 	if cfg.Width != 512 || cfg.Height != 512 {
 		t.Fatalf("dimensions=%dx%d", cfg.Width, cfg.Height)
+	}
+}
+
+func TestSquareJPEGRejectsOversizedDimensions(t *testing.T) {
+	src := image.NewRGBA(image.Rect(0, 0, 1, 1))
+	var raw bytes.Buffer
+	if err := png.Encode(&raw, src); err != nil {
+		t.Fatal(err)
+	}
+	data := raw.Bytes()
+	// IHDR data starts at byte 16: width, height are the first two uint32s.
+	binary.BigEndian.PutUint32(data[16:20], 20000)
+	binary.BigEndian.PutUint32(data[20:24], 20000)
+	binary.BigEndian.PutUint32(data[29:33], crc32.ChecksumIEEE(data[12:29]))
+	if _, err := squareJPEG(data, 512, 25_000_000); err == nil {
+		t.Fatal("decoded an oversized image instead of rejecting its header")
 	}
 }

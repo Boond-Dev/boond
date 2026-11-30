@@ -119,6 +119,11 @@ PowerShell equivalent:
 
 ## Separate app and API origins
 
+The example proxy routes `/v1`, `/rest/v1`, `/media`, `/p`, `/favicon`, `/render`,
+`/admin`, and `/join` to the API. Public collection URLs on a custom hostname still
+need a matching route or a dedicated public-page origin.
+
+
 This is the setup for a frontend domain such as
 `https://app.example.com` with the API at
 `https://boond.example.com`.

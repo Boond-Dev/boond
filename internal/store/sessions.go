@@ -44,3 +44,40 @@ func (s *Store) BearerUserID(ctx context.Context, token string) (int64, error) {
 		platform.TokenHash(token)).Scan(&id)
 	return id, err
 }
+
+type SessionInfo struct {
+	ID        string    `json:"id"`
+	Created   time.Time `json:"created"`
+	LastSeen  time.Time `json:"lastSeen"`
+	Expires   time.Time `json:"expires"`
+	IP        string    `json:"ip"`
+	UserAgent string    `json:"userAgent"`
+	Current   bool      `json:"current"`
+}
+
+func (s *Store) ListSessions(ctx context.Context, userID int64, currentHash []byte) ([]SessionInfo, error) {
+	rows, err := s.DB.Query(ctx, `SELECT id::text, created_at, last_seen_at, expires_at,
+		coalesce(host(ip),''), coalesce(user_agent,''), token_hash=$2
+		FROM sessions WHERE user_id=$1 AND revoked_at IS NULL AND expires_at > now()
+		ORDER BY last_seen_at DESC`, userID, currentHash)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []SessionInfo
+	for rows.Next() {
+		var item SessionInfo
+		if err := rows.Scan(&item.ID, &item.Created, &item.LastSeen, &item.Expires,
+			&item.IP, &item.UserAgent, &item.Current); err != nil {
+			return nil, err
+		}
+		out = append(out, item)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) RevokeSessionByID(ctx context.Context, userID int64, id string) error {
+	_, err := s.DB.Exec(ctx, `UPDATE sessions SET revoked_at=now()
+		WHERE id=$1 AND user_id=$2 AND revoked_at IS NULL`, id, userID)
+	return err
+}

@@ -19,6 +19,10 @@ func (s *Server) forgotPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.Email = strings.TrimSpace(req.Email)
+	if !s.limit(r, "forgot-account:"+strings.ToLower(req.Email), 3, time.Hour) {
+		s.fail(w, r, domain.NewError(http.StatusTooManyRequests, "rate_limit", "too many reset requests"))
+		return
+	}
 	if u, err := s.store.GetUserByLogin(r.Context(), req.Email); err == nil {
 		if token, err := s.store.CreateEmailToken(r.Context(), u.ID, "reset", u.Email, nil, time.Hour); err == nil {
 			link := strings.TrimRight(s.cfg.AppURL.String(), "/") + "/account/recover/" + token

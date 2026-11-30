@@ -16,7 +16,7 @@ type PublicOwner struct {
 	Name     string `json:"name"`
 	FullName string `json:"fullName"`
 	Avatar   string `json:"avatar,omitempty"`
-	EmailMD5 string `json:"email_MD5"`
+	EmailMD5 string `json:"-"`
 }
 
 type PublicNode struct {

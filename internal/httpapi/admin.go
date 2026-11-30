@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/mail"
+	"net/url"
 	"os"
 	"os/exec"
 	"strconv"
@@ -23,6 +24,7 @@ func (s *Server) adminRoutes(r chi.Router) {
 	r.Get("/login", s.adminLoginPage)
 	r.Post("/login", s.adminLogin)
 	r.Get("/logout", s.adminLogout)
+	r.Post("/logout", s.adminLogout)
 	r.Get("/api/users", s.adminListUsers)
 	r.Post("/api/users", s.adminCreateUser)
 	r.Put("/api/users/{id}", s.adminUpdateUser)
@@ -33,6 +35,12 @@ func (s *Server) adminRoutes(r chi.Router) {
 	r.Get("/api/backups/{id}/download", s.adminDownloadBackup)
 	r.Delete("/api/backups/{id}", s.adminDeleteBackup)
 	r.Get("/api/dump", s.adminDump)
+}
+
+func (s *Server) audit(r *http.Request, action, target string, detail map[string]any) {
+	if u := userFrom(r.Context()); u != nil {
+		s.store.RecordAudit(r.Context(), u.ID, action, target, detail, s.clientIP(r))
+	}
 }
 
 func (s *Server) adminIndex(w http.ResponseWriter, r *http.Request) {
@@ -50,6 +58,7 @@ func (s *Server) adminIndex(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
 	page := strings.ReplaceAll(adminPanelHTML, "__ADMIN_USER__", htmlEscape(u.Name))
 	_, _ = w.Write([]byte(page))
 }
@@ -57,6 +66,7 @@ func (s *Server) adminIndex(w http.ResponseWriter, r *http.Request) {
 func (s *Server) adminLoginPage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
 	_, _ = w.Write([]byte(adminLoginHTML))
 }
 
@@ -67,6 +77,10 @@ func (s *Server) adminLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	login := strings.TrimSpace(r.FormValue("email"))
 	password := r.FormValue("password")
+	if !s.limit(r, "admin-login:"+s.clientIP(r), 5, 15*time.Minute) {
+		http.Redirect(w, r, "/admin/login?error=ratelimit", http.StatusSeeOther)
+		return
+	}
 	u, err := s.store.GetUserByLogin(r.Context(), login)
 	if err != nil || !u.Admin || !auth.VerifyPassword(u.PasswordHash, password) {
 		http.Redirect(w, r, "/admin/login?error=invalid", http.StatusSeeOther)
@@ -95,6 +109,10 @@ func (s *Server) adminLogout(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) requireAdmin(w http.ResponseWriter, r *http.Request) (*domain.User, bool) {
 	u := userFrom(r.Context())
+	if viaCookie, _ := r.Context().Value(cookieKey).(bool); !viaCookie {
+		s.fail(w, r, domain.Unauthorized("admin access requires a browser session"))
+		return nil, false
+	}
 	if u == nil || !u.Admin {
 		s.fail(w, r, domain.Unauthorized("admin access required"))
 		return nil, false
@@ -133,14 +151,16 @@ func (s *Server) adminCreateUser(w http.ResponseWriter, r *http.Request) {
 	}
 	req.Name = strings.TrimSpace(req.Name)
 	req.Email = strings.ToLower(strings.TrimSpace(req.Email))
-	if !usernameRe.MatchString(req.Name) {
-		s.fail(w, r, domain.Validation("name", "invalid username"))
+	if !usernameRe.MatchString(req.Name) || reservedUsername(req.Name) {
+		s.fail(w, r, domain.Validation("name", "invalid or reserved username"))
 		return
 	}
-	if _, err := mail.ParseAddress(req.Email); err != nil {
+	addr, err := mail.ParseAddress(req.Email)
+	if err != nil || addr.Address == "" {
 		s.fail(w, r, domain.Validation("email", "invalid email"))
 		return
 	}
+	req.Email = strings.ToLower(addr.Address)
 	if len(req.Password) < 8 {
 		s.fail(w, r, domain.Validation("password", "password must be at least 8 characters"))
 		return
@@ -155,6 +175,8 @@ func (s *Server) adminCreateUser(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	_ = s.store.SetEmailConfirmed(r.Context(), u.ID)
+	s.audit(r, "admin.user.create", u.Name, map[string]any{"user_id": u.ID, "admin": req.Admin != nil && *req.Admin})
 	if req.Admin != nil && *req.Admin {
 		_ = s.store.SetAdmin(r.Context(), u.ID, true)
 	}
@@ -181,9 +203,10 @@ func (s *Server) adminUpdateUser(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	originalEmail := u.Email
 	if strings.TrimSpace(req.Name) != "" {
-		if !usernameRe.MatchString(req.Name) {
-			s.fail(w, r, domain.Validation("name", "invalid username"))
+		if !usernameRe.MatchString(req.Name) || (req.Name != u.Name && reservedUsername(req.Name)) {
+			s.fail(w, r, domain.Validation("name", "invalid or reserved username"))
 			return
 		}
 		u.Name = strings.TrimSpace(req.Name)
@@ -206,9 +229,25 @@ func (s *Server) adminUpdateUser(w http.ResponseWriter, r *http.Request) {
 		}
 		u.Admin = *req.Admin
 	}
-	if err := s.store.SaveUser(r.Context(), u); err != nil {
+	if err := s.store.SetUsername(r.Context(), id, u.Name); err != nil {
 		s.fail(w, r, err)
 		return
+	}
+	if err := s.store.SetFullName(r.Context(), id, u.FullName); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if !strings.EqualFold(originalEmail, u.Email) {
+		if err := s.store.SetEmail(r.Context(), id, u.Email); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
+	if req.Admin != nil {
+		if err := s.store.SetAdmin(r.Context(), id, u.Admin); err != nil {
+			s.fail(w, r, err)
+			return
+		}
 	}
 	if req.Password != "" {
 		if len(req.Password) < 8 {
@@ -226,6 +265,7 @@ func (s *Server) adminUpdateUser(w http.ResponseWriter, r *http.Request) {
 		}
 		_ = s.store.RevokeAllSessions(r.Context(), id)
 	}
+	s.audit(r, "admin.user.update", strconv.FormatInt(id, 10), map[string]any{"user_id": id})
 	writeJSON(w, http.StatusOK, map[string]any{"result": true})
 }
 
@@ -247,6 +287,7 @@ func (s *Server) adminDeleteUser(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.audit(r, "admin.user.delete", strconv.FormatInt(id, 10), map[string]any{"user_id": id})
 	writeJSON(w, http.StatusOK, map[string]any{"result": true})
 }
 
@@ -261,8 +302,14 @@ func (s *Server) adminGetSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	items := make([]map[string]any, 0, len(config.EditableEnv))
 	for _, key := range config.EditableEnv {
+		secret := strings.Contains(key, "PASSWORD") || strings.Contains(key, "SECRET") ||
+			strings.Contains(key, "ACCESS_KEY") || key == "BOOND_JWT_SECRET"
+		value := os.Getenv(key)
+		if secret {
+			value = ""
+		}
 		items = append(items, map[string]any{
-			"key": key, "value": os.Getenv(key), "overridden": overrides[key] != "",
+			"key": key, "value": value, "overridden": overrides[key] != "", "secret": secret,
 		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"result": true, "items": items})
@@ -277,19 +324,57 @@ func (s *Server) adminSaveSettings(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, domain.Validation("body", "invalid JSON body"))
 		return
 	}
+	proposed := map[string]string{}
+	for key, value := range values {
+		if !config.IsEditableEnv(key) {
+			continue
+		}
+		if value == nil {
+			continue
+		}
+		secret := strings.Contains(key, "PASSWORD") || strings.Contains(key, "SECRET") ||
+			strings.Contains(key, "ACCESS_KEY") || key == "BOOND_JWT_SECRET"
+		if secret && *value == "" {
+			continue
+		}
+		proposed[key] = *value
+	}
+	if err := config.ValidateOverrides(proposed); err != nil {
+		s.fail(w, r, domain.Validation("settings", err.Error()))
+		return
+	}
 	for key, value := range values {
 		if !config.IsEditableEnv(key) {
 			s.fail(w, r, domain.Validation("key", "not editable: "+key))
 			return
 		}
-		if value == nil {
+		secret := strings.Contains(key, "PASSWORD") || strings.Contains(key, "SECRET") ||
+			strings.Contains(key, "ACCESS_KEY") || key == "BOOND_JWT_SECRET"
+		if value == nil || (secret && *value == "") {
+			if value != nil && *value == "" {
+				continue
+			}
 			_ = s.store.DeleteSetting(r.Context(), key)
 			continue
 		}
-		if err := s.store.SetSetting(r.Context(), key, *value); err != nil {
+		if secret && *value == "__clear__" {
+			_ = s.store.DeleteSetting(r.Context(), key)
+			continue
+		}
+		stored := *value
+		if secret {
+			sealed, err := auth.Seal(s.cfg.SealingKey, stored)
+			if err != nil {
+				s.fail(w, r, domain.Internal(err))
+				return
+			}
+			stored = "enc:v1:" + sealed
+		}
+		if err := s.store.SetSetting(r.Context(), key, stored); err != nil {
 			s.fail(w, r, err)
 			return
 		}
+		s.audit(r, "admin.setting.set", key, nil)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"result": true, "restartRequired": true})
 }
@@ -369,6 +454,11 @@ func (s *Server) adminDump(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.requireAdmin(w, r); !ok {
 		return
 	}
+	if site := r.Header.Get("Sec-Fetch-Site"); site == "cross-site" {
+		s.fail(w, r, domain.Forbidden("cross-site dump is not allowed"))
+		return
+	}
+	s.audit(r, "admin.dump", "", nil)
 	path, err := exec.LookPath("pg_dump")
 	if err != nil {
 		s.fail(w, r, domain.Unsupported("pg_dump is not installed in this image"))
@@ -376,7 +466,18 @@ func (s *Server) adminDump(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, path, "--dbname="+s.cfg.DatabaseURL, "--no-owner", "--no-acl")
+	dbURL, err := url.Parse(s.cfg.DatabaseURL)
+	if err != nil {
+		s.fail(w, r, domain.Internal(err))
+		return
+	}
+	password := ""
+	if dbURL.User != nil {
+		password, _ = dbURL.User.Password()
+		dbURL.User = url.User(dbURL.User.Username())
+	}
+	cmd := exec.CommandContext(ctx, path, "--dbname="+dbURL.String(), "--no-owner", "--no-acl")
+	cmd.Env = append(os.Environ(), "PGPASSWORD="+password)
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
 	stdout, err := cmd.StdoutPipe()

@@ -92,70 +92,72 @@ func (s *Store) pendingInvites(ctx context.Context, collectionID int64) ([]Colla
 	return out, rows.Err()
 }
 
-func (s *Store) CreateInvite(ctx context.Context, userID, collectionID int64, role string, emails []string, rotate bool) ([]string, string, error) {
+func (s *Store) CreateInvite(ctx context.Context, userID, collectionID int64, role string, emails []string, rotate bool) ([]string, []string, string, error) {
 	if role != "member" && role != "viewer" {
-		return nil, "", domain.Validation("role", "role must be member or viewer")
+		return nil, nil, "", domain.Validation("role", "role must be member or viewer")
 	}
 	c, err := s.GetCollection(ctx, userID, collectionID)
 	if err != nil {
-		return nil, "", err
+		return nil, nil, "", err
 	}
 	if c.Access.Level != 4 {
-		return nil, "", domain.Forbidden("only the owner can invite")
+		return nil, nil, "", domain.Forbidden("only the owner can invite")
 	}
 	if len(emails) > 10 {
-		return nil, "", domain.Validation("emails", "at most 10 emails")
+		return nil, nil, "", domain.Validation("emails", "at most 10 emails")
 	}
 	var pending int
 	if err := s.DB.QueryRow(ctx, `SELECT count(*) FROM collection_invites
 		WHERE collection_id=$1 AND revoked_at IS NULL AND accepted_at IS NULL
 		  AND (expires_at IS NULL OR expires_at > now())`, collectionID).Scan(&pending); err != nil {
-		return nil, "", err
+		return nil, nil, "", err
 	}
 	if pending+len(emails) > 100 {
-		return nil, "", domain.NewError(403, "too_many_invites", "too many pending invitations")
+		return nil, nil, "", domain.NewError(403, "too_many_invites", "too many pending invitations")
 	}
 	token, _, err := newInviteToken()
 	if err != nil {
-		return nil, "", err
+		return nil, nil, "", err
 	}
 	if len(emails) > 0 {
+		links := make([]string, 0, len(emails))
 		for _, raw := range emails {
 			email := strings.ToLower(strings.TrimSpace(raw))
 			if email == "" || !strings.Contains(email, "@") {
-				return nil, "", domain.Validation("emails", "invalid email")
+				return nil, nil, "", domain.Validation("emails", "invalid email")
 			}
 			t, _, err := newInviteToken()
 			if err != nil {
-				return nil, "", err
+				return nil, nil, "", err
 			}
 			_, err = s.DB.Exec(ctx, `INSERT INTO collection_invites
 				(collection_id, token_hash, role, email, reusable, created_by)
 				VALUES ($1,$2,$3,$4,FALSE,$5)`, collectionID, platform.TokenHash(t), role, email, userID)
 			if err != nil {
-				return nil, "", err
+				return nil, nil, "", err
 			}
+			links = append(links, t)
 		}
 		if err := s.bumpCollectionTree(ctx, collectionID); err != nil {
-			return nil, "", err
+			return nil, nil, "", err
 		}
-		return emails, "", nil
+		return emails, links, "", nil
 	}
 	// Reusable links are stored only as hashes, so a new link always rotates the
 	// previous one. The response contains the plaintext exactly once.
 	if _, err := s.DB.Exec(ctx, `UPDATE collection_invites SET revoked_at=now()
 		WHERE collection_id=$1 AND reusable AND revoked_at IS NULL`, collectionID); err != nil {
-		return nil, "", err
+		return nil, nil, "", err
 	}
 	if _, err := s.DB.Exec(ctx, `INSERT INTO collection_invites
 		(collection_id, token_hash, role, reusable, created_by)
 		VALUES ($1,$2,$3,TRUE,$4)`, collectionID, platform.TokenHash(token), role, userID); err != nil {
-		return nil, "", err
+		return nil, nil, "", err
 	}
 	if err := s.bumpCollectionTree(ctx, collectionID); err != nil {
-		return nil, "", err
+		return nil, nil, "", err
 	}
-	return nil, token, nil
+	return nil, nil, token, nil
 }
 
 func newInviteToken() (string, []byte, error) {

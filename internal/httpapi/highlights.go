@@ -66,7 +66,7 @@ func (s *Server) exportHighlights(w http.ResponseWriter, r *http.Request) {
 		cw := csv.NewWriter(w)
 		_ = cw.Write([]string{"text", "note", "color", "created"})
 		for _, h := range item.Highlights {
-			_ = cw.Write([]string{h.Text, h.Note, h.Color, h.Created.UTC().Format("2006-01-02T15:04:05.000Z")})
+			_ = cw.Write([]string{csvSafe(h.Text), csvSafe(h.Note), csvSafe(h.Color), h.Created.UTC().Format("2006-01-02T15:04:05.000Z")})
 		}
 		cw.Flush()
 		return

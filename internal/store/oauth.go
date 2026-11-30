@@ -169,7 +169,8 @@ func (s *Store) RevokeOAuthClient(ctx context.Context, userID int64, id string) 
 			WHERE client_id=$1 AND revoked_at IS NULL`, id); err != nil {
 			return err
 		}
-		_, err := s.DB.Exec(ctx, `UPDATE oauth_clients SET test_token=NULL WHERE id=$1`, id)
+		_, err := s.DB.Exec(ctx, `UPDATE oauth_clients SET test_token=NULL, test_token_hash=NULL,
+			test_token_expires_at=NULL WHERE id=$1`, id)
 		return err
 	}
 	tag, err := s.DB.Exec(ctx, `UPDATE oauth_tokens SET revoked_at=now()
@@ -184,9 +185,8 @@ func (s *Store) RevokeOAuthClient(ctx context.Context, userID int64, id string) 
 }
 
 func (s *Store) OAuthTestToken(ctx context.Context, ownerID int64, id string, rotate bool) (string, error) {
-	var existing *string
 	var owner int64
-	err := s.DB.QueryRow(ctx, `SELECT owner_id, test_token FROM oauth_clients WHERE id=$1`, id).Scan(&owner, &existing)
+	err := s.DB.QueryRow(ctx, `SELECT owner_id FROM oauth_clients WHERE id=$1`, id).Scan(&owner)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", domain.NotFound("client not found")
 	}
@@ -196,18 +196,18 @@ func (s *Store) OAuthTestToken(ctx context.Context, ownerID int64, id string, ro
 	if owner != ownerID {
 		return "", domain.Forbidden("not your client")
 	}
-	if !rotate && existing != nil && *existing != "" {
-		return *existing, nil
-	}
 	token := "rdtest_" + platform.RandomToken(32)
-	if _, err := s.DB.Exec(ctx, `UPDATE oauth_clients SET test_token=$2 WHERE id=$1`, id, token); err != nil {
+	expires := time.Now().Add(24 * time.Hour)
+	if _, err := s.DB.Exec(ctx, `UPDATE oauth_clients SET test_token=NULL,
+		test_token_hash=$2, test_token_expires_at=$3 WHERE id=$1`, id, platform.TokenHash(token), expires); err != nil {
 		return "", err
 	}
 	// Keep the token in oauth_tokens too, so the normal bearer path works.
 	_, _ = s.DB.Exec(ctx, `UPDATE oauth_tokens SET revoked_at=now()
 		WHERE client_id=$1 AND test AND revoked_at IS NULL`, id)
-	_, err = s.DB.Exec(ctx, `INSERT INTO oauth_tokens (client_id, user_id, access_hash, test, scope)
-		VALUES ($1,$2,$3,TRUE,'{}')`, id, ownerID, platform.TokenHash(token))
+	_, err = s.DB.Exec(ctx, `INSERT INTO oauth_tokens (client_id, user_id, access_hash, test, scope, access_expires_at)
+		VALUES ($1,$2,$3,TRUE,ARRAY['raindrops','collections','tags','filters','highlights','import','backups','user'],$4)`,
+		id, ownerID, platform.TokenHash(token), expires)
 	if err != nil {
 		return "", err
 	}
@@ -258,13 +258,19 @@ func (s *Store) ConsumeAuthCode(ctx context.Context, code string) (*AuthCode, er
 }
 
 func (s *Store) CreateOAuthToken(ctx context.Context, clientID string, userID int64, scope []string, ttl time.Duration) (*TokenPair, error) {
+	return s.createOAuthToken(ctx, clientID, userID, scope, ttl, platform.RandomHex(16))
+}
+
+func (s *Store) createOAuthToken(ctx context.Context, clientID string, userID int64, scope []string, ttl time.Duration, family string) (*TokenPair, error) {
 	access := "rdt_" + platform.RandomToken(32)
 	refresh := "rdr_" + platform.RandomToken(32)
 	expires := time.Now().Add(ttl)
 	_, err := s.DB.Exec(ctx, `INSERT INTO oauth_tokens
-		(client_id, user_id, access_hash, refresh_hash, scope, access_expires_at)
-		VALUES ($1,$2,$3,$4,$5,$6)`,
-		clientID, userID, platform.TokenHash(access), platform.TokenHash(refresh), scope, expires)
+		(client_id, user_id, access_hash, refresh_hash, scope, access_expires_at,
+		 refresh_expires_at, family_id)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+		clientID, userID, platform.TokenHash(access), platform.TokenHash(refresh), scope, expires,
+		time.Now().Add(30*24*time.Hour), family)
 	if err != nil {
 		return nil, err
 	}
@@ -275,15 +281,39 @@ func (s *Store) RefreshOAuthToken(ctx context.Context, refresh string, ttl time.
 	var clientID string
 	var userID int64
 	var scope []string
-	err := s.DB.QueryRow(ctx, `UPDATE oauth_tokens SET revoked_at=now()
-		WHERE refresh_hash=$1 AND revoked_at IS NULL
-		RETURNING coalesce(client_id,''), user_id, scope`, platform.TokenHash(refresh)).
-		Scan(&clientID, &userID, &scope)
+	var family *string
+	var revoked *time.Time
+	var expires *time.Time
+	err := s.DB.QueryRow(ctx, `SELECT coalesce(client_id,''), user_id, scope, family_id,
+		revoked_at, refresh_expires_at FROM oauth_tokens WHERE refresh_hash=$1`,
+		platform.TokenHash(refresh)).Scan(&clientID, &userID, &scope, &family, &revoked, &expires)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, domain.NewError(400, "invalid_grant", "invalid refresh token")
 	}
 	if err != nil {
 		return nil, err
 	}
-	return s.CreateOAuthToken(ctx, clientID, userID, scope, ttl)
+	if revoked != nil {
+		if family != nil && *family != "" {
+			_, _ = s.DB.Exec(ctx, `UPDATE oauth_tokens SET revoked_at=now()
+				WHERE family_id=$1 AND revoked_at IS NULL`, *family)
+		}
+		return nil, domain.NewError(400, "invalid_grant", "refresh token reuse detected")
+	}
+	if expires != nil && expires.Before(time.Now()) {
+		return nil, domain.NewError(400, "invalid_grant", "refresh token expired")
+	}
+	tag, err := s.DB.Exec(ctx, `UPDATE oauth_tokens SET revoked_at=now()
+		WHERE refresh_hash=$1 AND revoked_at IS NULL`, platform.TokenHash(refresh))
+	if err != nil || tag.RowsAffected() == 0 {
+		return nil, domain.NewError(400, "invalid_grant", "invalid refresh token")
+	}
+	familyID := ""
+	if family != nil {
+		familyID = *family
+	}
+	if familyID == "" {
+		familyID = platform.RandomHex(16)
+	}
+	return s.createOAuthToken(ctx, clientID, userID, scope, ttl, familyID)
 }

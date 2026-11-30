@@ -13,7 +13,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/boond-dev/server/internal/auth"
 	"github.com/boond-dev/server/internal/domain"
 	"github.com/boond-dev/server/internal/platform"
 	"github.com/boond-dev/server/internal/store"
@@ -276,11 +275,19 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request) {
 		if decision == "" {
 			decision = q.Get("approve")
 		}
-		if decision == "deny" || decision == "0" {
+		if decision != "allow" && decision != "1" {
 			redirectWithError(w, r, redirect, q.Get("state"), "access_denied")
 			return
 		}
-		scope := splitScope(q.Get("scope"))
+		if method := q.Get("code_challenge_method"); method != "" && method != "S256" {
+			s.authorizeError(w, r, "invalid_request", "only S256 PKCE is supported")
+			return
+		}
+		scope := normalizeScopes(splitScope(q.Get("scope")))
+		if len(scope) == 0 {
+			s.authorizeError(w, r, "invalid_scope", "no valid scopes requested")
+			return
+		}
 		code, err := s.store.CreateAuthCode(r.Context(), client.ID, u.ID, redirect, scope,
 			q.Get("code_challenge"), q.Get("code_challenge_method"))
 		if err != nil {
@@ -296,7 +303,7 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request) {
 	}
 	if acceptsJSON(r) {
 		writeJSON(w, http.StatusOK, map[string]any{
-			"result": true, "client": publicClient(client), "scopes": splitScope(q.Get("scope")),
+			"result": true, "client": publicClient(client), "scopes": normalizeScopes(splitScope(q.Get("scope"))),
 			"redirect_uri": redirect, "state": q.Get("state"), "user": u.Name,
 		})
 		return
@@ -349,7 +356,9 @@ func (s *Server) accessToken(w http.ResponseWriter, r *http.Request) {
 	case "refresh_token":
 		s.exchangeRefresh(w, r, clientID, clientSecret)
 	case "password":
-		s.exchangePassword(w, r, clientID, clientSecret)
+		// Password-grant tokens bypass TFA and do not carry a scope/consent
+		// decision. It is intentionally not supported; use authorization_code.
+		oauthError(w, http.StatusBadRequest, "unsupported_grant_type", "password grant is disabled")
 	default:
 		oauthError(w, http.StatusBadRequest, "unsupported_grant_type", "unsupported grant_type")
 	}
@@ -401,20 +410,8 @@ func (s *Server) exchangeRefresh(w http.ResponseWriter, r *http.Request, clientI
 	s.writeTokenResponse(w, pair)
 }
 
-func (s *Server) exchangePassword(w http.ResponseWriter, r *http.Request, clientID, clientSecret string) {
-	client, ok := s.checkClientSecret(w, r, clientID, clientSecret)
-	if !ok {
-		return
-	}
-	user, err := s.store.GetUserByLogin(r.Context(), r.Form.Get("username"))
-	if err != nil || !auth.VerifyPassword(user.PasswordHash, r.Form.Get("password")) {
-		oauthError(w, http.StatusBadRequest, "invalid_grant", "invalid username or password")
-		return
-	}
-	s.issueToken(w, r, client.ID, user.ID, splitScope(r.Form.Get("scope")))
-}
-
 func (s *Server) issueToken(w http.ResponseWriter, r *http.Request, clientID string, userID int64, scope []string) {
+	scope = normalizeScopes(scope)
 	pair, err := s.store.CreateOAuthToken(r.Context(), clientID, userID, scope, oauthTokenTTL)
 	if err != nil {
 		oauthError(w, http.StatusInternalServerError, "server_error", "could not issue token")
@@ -501,7 +498,7 @@ func oauthError(w http.ResponseWriter, status int, code, description string) {
 
 func validateRedirects(redirects []string) error {
 	for _, r := range redirects {
-		if !validHTTPURL(r, false) {
+		if !validHTTPURL(r, true) {
 			return domain.Validation("redirects", "invalid redirect URI "+r)
 		}
 	}
@@ -510,10 +507,14 @@ func validateRedirects(redirects []string) error {
 
 func validHTTPURL(raw string, allowPath bool) bool {
 	u, err := url.Parse(raw)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" ||
+		u.User != nil || u.Fragment != "" {
 		return false
 	}
-	if !allowPath && u.Scheme == "http" && u.Hostname() != "localhost" && u.Hostname() != "127.0.0.1" {
+	if u.Scheme == "http" && u.Hostname() != "localhost" && u.Hostname() != "127.0.0.1" {
+		return false
+	}
+	if !allowPath && u.Path != "" && u.Path != "/" {
 		return false
 	}
 	return true
@@ -529,6 +530,30 @@ func splitScope(raw string) []string {
 	for _, s := range strings.Fields(raw) {
 		if s != "" {
 			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func normalizeScopes(requested []string) []string {
+	allowed := map[string]bool{
+		"raindrops": true, "collections": true, "tags": true, "filters": true,
+		"highlights": true, "import": true, "backups": true, "user": true,
+		"read": true, "write": true,
+	}
+	if len(requested) == 0 {
+		return []string{"raindrops", "collections", "tags", "user"}
+	}
+	seen := map[string]bool{}
+	out := make([]string, 0, len(requested))
+	for _, scope := range requested {
+		scope = strings.ToLower(strings.TrimSpace(scope))
+		if scope == "*" {
+			return []string{"*"}
+		}
+		if allowed[scope] && !seen[scope] {
+			seen[scope] = true
+			out = append(out, scope)
 		}
 	}
 	return out

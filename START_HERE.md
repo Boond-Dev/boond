@@ -27,7 +27,8 @@ client with a small maintained patch layer.
 1. Read [`README.md`](README.md) for install/deploy and the current status.
 2. Read [`PROGRESS.md`](PROGRESS.md) for what is implemented, deferred, and in flight.
 3. Read [`SPEC.md`](SPEC.md) and the chapter index [`docs/README.md`](docs/README.md).
-4. Copy [`.env.example`](.env.example) to `.env` for local work.
+4. Copy [`.env.example`](.env.example) to `.env` for local work. For the security
+   hardening status, read [`AUDIT_RESPONSE.md`](AUDIT_RESPONSE.md).
 5. Run the tests before changing server behavior:
 
    ```sh
@@ -103,8 +104,8 @@ Current decisions and release history are in [`PROGRESS.md`](PROGRESS.md).
 
 ## Admin and operations
 
-- Default admin: `admin`; set `BOOND_ADMIN_PASSWORD`, or read the generated password
-  once from startup logs.
+- First admin: set `BOOND_ADMIN_PASSWORD` (12+ chars) before first start, or run
+  `boond admin create` / `boond admin reset-password`. No password is logged.
 - Admin console: `/admin`
 - Admin guide: [`docs/admin.md`](docs/admin.md)
 - Backups: [`docs/backup-format.md`](docs/backup-format.md)
@@ -117,7 +118,7 @@ Current decisions and release history are in [`PROGRESS.md`](PROGRESS.md).
 - Update [`PROGRESS.md`](PROGRESS.md) with behaviour/scope changes.
 - Add regression tests for endpoint/export/auth changes.
 - Keep client changes in the override layer and rebuild through the documented path.
-- Never commit `.env`, secrets, TOTP secrets, SMTP/S3 credentials, or generated admin
+- Never commit `.env`, secrets, TOTP secrets, SMTP/S3 credentials, or admin
   passwords.
 - `assets/boond.svg` is a palette source only; do not use it in builds.
 - Treat upstream clients as behavioural oracles, not as code to copy into the server.

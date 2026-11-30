@@ -189,8 +189,36 @@ func publicHost(host string) bool {
 }
 
 func publicIP(ip net.IP) bool {
-	return !(ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() ||
-		ip.IsLinkLocalMulticast() || ip.IsUnspecified() || ip.IsMulticast())
+	if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() ||
+		ip.IsLinkLocalMulticast() || ip.IsUnspecified() || ip.IsMulticast() {
+		return false
+	}
+	denied := []string{
+		"0.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16",
+		"172.16.0.0/12", "192.0.0.0/24", "192.168.0.0/16", "198.18.0.0/15",
+		"224.0.0.0/4", "240.0.0.0/4", "::1/128", "fc00::/7", "fe80::/10",
+		"ff00::/8", "2001:db8::/32", "64:ff9b::/96", "2002::/16",
+	}
+	for _, raw := range denied {
+		_, network, _ := net.ParseCIDR(raw)
+		if network != nil && network.Contains(ip) {
+			return false
+		}
+	}
+	return true
+}
+
+// ValidatePublicURL normalizes and checks a URL before an outbound request.
+func ValidatePublicURL(raw string) (string, error) {
+	norm, err := platform.NormalizeURL(raw)
+	if err != nil {
+		return "", ErrInvalidOrigin
+	}
+	u, _ := url.Parse(norm.Link)
+	if u == nil || !publicHost(u.Hostname()) {
+		return "", ErrInvalidOrigin
+	}
+	return norm.Link, nil
 }
 
 // SanitizeHTML removes active content, strips inline event handlers and
@@ -206,27 +234,26 @@ func SanitizeHTML(baseURL string, data []byte) ([]byte, error) {
 		if n.Type == html.ElementNode {
 			switch strings.ToLower(n.Data) {
 			case "script", "style", "iframe", "frame", "frameset", "object", "embed",
-				"applet", "form", "input", "button", "textarea", "select", "link", "meta":
+				"applet", "form", "input", "button", "textarea", "select", "link", "meta",
+				"base", "svg", "math", "template":
 				removeNode(n)
 				return
 			}
 			attrs := n.Attr[:0]
 			for _, a := range n.Attr {
 				key := strings.ToLower(a.Key)
-				if strings.HasPrefix(key, "on") {
+				if strings.HasPrefix(key, "on") || key == "style" || key == "srcdoc" ||
+					key == "formaction" || key == "xlink:href" {
 					continue
 				}
 				val := a.Val
 				switch key {
 				case "href", "src", "action", "poster", "data":
-					if strings.HasPrefix(strings.ToLower(strings.TrimSpace(val)), "javascript:") {
+					cleaned, ok := safeArchiveURL(base, val)
+					if !ok {
 						continue
 					}
-					if base != nil {
-						if ref, err := url.Parse(val); err == nil {
-							val = base.ResolveReference(ref).String()
-						}
-					}
+					val = cleaned
 				}
 				a.Val = val
 				attrs = append(attrs, a)
@@ -245,6 +272,38 @@ func SanitizeHTML(baseURL string, data []byte) ([]byte, error) {
 		return nil, err
 	}
 	return out.Bytes(), nil
+}
+
+func safeArchiveURL(base *url.URL, raw string) (string, bool) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return "", true
+	}
+	// Browsers ignore C0 controls and whitespace while parsing a scheme. Reject
+	// any value that still contains them before resolving.
+	for _, r := range trimmed {
+		if r < 0x20 || r == 0x7f {
+			return "", false
+		}
+	}
+	ref, err := url.Parse(trimmed)
+	if err != nil {
+		return "", false
+	}
+	lowerScheme := strings.ToLower(ref.Scheme)
+	if ref.Scheme != "" && lowerScheme != "http" && lowerScheme != "https" &&
+		lowerScheme != "mailto" && lowerScheme != "tel" {
+		return "", false
+	}
+	if base != nil {
+		ref = base.ResolveReference(ref)
+	}
+	if ref.Scheme != "" && strings.ToLower(ref.Scheme) != "http" &&
+		strings.ToLower(ref.Scheme) != "https" && strings.ToLower(ref.Scheme) != "mailto" &&
+		strings.ToLower(ref.Scheme) != "tel" {
+		return "", false
+	}
+	return ref.String(), true
 }
 
 func removeNode(n *html.Node) {

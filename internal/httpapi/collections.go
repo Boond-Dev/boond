@@ -339,8 +339,19 @@ func parseCollectionInput(r *http.Request) (domain.CollectionInput, error) {
 		var arr []string
 		var single string
 		if json.Unmarshal(raw, &arr) == nil {
+			if len(arr) > 10 {
+				return domain.CollectionInput{}, domain.Validation("cover", "too many covers")
+			}
+			for _, cover := range arr {
+				if cover != "" && !validateMediaURL(cover) {
+					return domain.CollectionInput{}, domain.Validation("cover", "cover must be an https URL")
+				}
+			}
 			in.Cover = &arr
 		} else if json.Unmarshal(raw, &single) == nil {
+			if single != "" && !validateMediaURL(single) {
+				return domain.CollectionInput{}, domain.Validation("cover", "cover must be an https URL")
+			}
 			in.Cover = &[]string{single}
 		}
 	}

@@ -69,7 +69,15 @@ func (s *Server) importFile(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, domain.NewError(http.StatusRequestEntityTooLarge, "file_size_limit", "File size limit"))
 		return
 	}
-	data, err := io.ReadAll(io.LimitReader(f, s.cfg.MaxUploadBytes+1))
+	importLimit := s.cfg.MaxUploadBytes
+	if importLimit > 64<<20 {
+		importLimit = 64 << 20
+	}
+	data, err := io.ReadAll(io.LimitReader(f, importLimit+1))
+	if err == nil && int64(len(data)) > importLimit {
+		s.fail(w, r, domain.NewError(http.StatusRequestEntityTooLarge, "file_size_limit", "import is too large"))
+		return
+	}
 	if err != nil {
 		s.fail(w, r, domain.Validation("import", "could not read file"))
 		return
@@ -113,6 +121,10 @@ func importItems(root *importNode) []*importNode {
 }
 
 func parseImportFile(filename string, data []byte) (*importNode, error) {
+	return parseImportFileDepth(filename, data, 0)
+}
+
+func parseImportFileDepth(filename string, data []byte, depth int) (*importNode, error) {
 	name := strings.ToLower(filename)
 	trimmed := bytes.TrimSpace(data)
 	if len(trimmed) == 0 {
@@ -120,6 +132,9 @@ func parseImportFile(filename string, data []byte) (*importNode, error) {
 	}
 	// ZIP magic; inspect the first supported member.
 	if len(trimmed) > 4 && string(trimmed[:2]) == "PK" {
+		if depth > 0 {
+			return nil, fmt.Errorf("nested archives are not supported")
+		}
 		return parseImportZip(data)
 	}
 	head := strings.ToLower(string(trimmed[:min(len(trimmed), 1024)]))
@@ -142,20 +157,26 @@ func parseImportZip(data []byte) (*importNode, error) {
 	if err != nil {
 		return nil, err
 	}
+	if len(zr.File) > 1000 {
+		return nil, fmt.Errorf("too many archive members")
+	}
 	// Prefer the full-fidelity manifest over the lossy HTML/CSV members.
 	for _, preferred := range []string{"backup.json", "manifest.json"} {
 		for _, f := range zr.File {
 			if strings.EqualFold(filepath.Base(f.Name), preferred) {
+				if f.UncompressedSize64 > 64<<20 {
+					return nil, fmt.Errorf("archive member too large")
+				}
 				rc, err := f.Open()
 				if err != nil {
 					return nil, err
 				}
-				body, err := io.ReadAll(io.LimitReader(rc, 300<<20))
+				body, err := io.ReadAll(io.LimitReader(rc, 64<<20))
 				rc.Close()
 				if err != nil {
 					return nil, err
 				}
-				return parseImportFile(f.Name, body)
+				return parseImportFileDepth(f.Name, body, 1)
 			}
 		}
 	}
@@ -166,16 +187,19 @@ func parseImportZip(data []byte) (*importNode, error) {
 			!strings.HasSuffix(name, ".txt") {
 			continue
 		}
+		if f.UncompressedSize64 > 64<<20 {
+			return nil, fmt.Errorf("archive member too large")
+		}
 		rc, err := f.Open()
 		if err != nil {
 			return nil, err
 		}
-		body, err := io.ReadAll(io.LimitReader(rc, 300<<20))
+		body, err := io.ReadAll(io.LimitReader(rc, 64<<20))
 		rc.Close()
 		if err != nil {
 			return nil, err
 		}
-		return parseImportFile(f.Name, body)
+		return parseImportFileDepth(f.Name, body, 1)
 	}
 	return nil, fmt.Errorf("no supported member")
 }

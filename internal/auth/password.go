@@ -8,6 +8,8 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"os"
+	"runtime"
 	"strconv"
 	"strings"
 
@@ -37,6 +39,27 @@ const (
 	argon2MaxKeyLength   uint32 = 64
 )
 
+var passwordSlots = func() chan struct{} {
+	n := runtime.NumCPU()
+	if raw := os.Getenv("BOOND_PASSWORD_CONCURRENCY"); raw != "" {
+		if v, err := strconv.Atoi(raw); err == nil && v > 0 {
+			n = v
+		}
+	}
+	if n > 4 {
+		n = 4
+	}
+	if n < 1 {
+		n = 1
+	}
+	return make(chan struct{}, n)
+}()
+
+func passwordSlot() func() {
+	passwordSlots <- struct{}{}
+	return func() { <-passwordSlots }
+}
+
 var (
 	errInvalidHash         = errors.New("auth: malformed password hash")
 	errIncompatibleVersion = errors.New("auth: unsupported argon2 version")
@@ -45,6 +68,8 @@ var (
 // HashPassword hashes password with Argon2id and returns a PHC string of the
 // form $argon2id$v=19$m=65536,t=3,p=2$<salt>$<hash>.
 func HashPassword(password string) (string, error) {
+	release := passwordSlot()
+	defer release()
 	salt := make([]byte, argon2SaltLength)
 	if _, err := rand.Read(salt); err != nil {
 		return "", fmt.Errorf("auth: generate password salt: %w", err)
@@ -60,6 +85,8 @@ func VerifyPassword(hash, password string) bool {
 	if err != nil {
 		return false
 	}
+	release := passwordSlot()
+	defer release()
 	key := argon2.IDKey([]byte(password), parsed.salt, parsed.iterations, parsed.memory, parsed.parallelism, uint32(len(parsed.key)))
 	return subtle.ConstantTimeCompare(key, parsed.key) == 1
 }
@@ -68,6 +95,8 @@ func VerifyPassword(hash, password string) bool {
 // hash. Callers use it when an account does not exist so successful and failed
 // login attempts take comparable time.
 func DummyVerify(password string) {
+	release := passwordSlot()
+	defer release()
 	key := argon2.IDKey([]byte(password), dummySalt[:], argon2Iterations, argon2Memory, argon2Parallelism, argon2KeyLength)
 	_ = subtle.ConstantTimeCompare(key, dummyDigest[:])
 }

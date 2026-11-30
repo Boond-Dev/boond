@@ -20,6 +20,10 @@ const collectionColumns = `c.id, c.owner_id, c.parent_id, c.title, c.description
 	c.created_at, c.updated_at, c.last_action, c.version`
 
 func (s *Store) accessibleCollectionIDs(ctx context.Context, userID int64) ([]int64, map[int64]string, map[int64]int64, error) {
+	cache := cacheFrom(ctx)
+	if entry, ok := cache.get(userID); ok {
+		return entry.ids, entry.shares, entry.parents, nil
+	}
 	rows, err := s.DB.Query(ctx, `
 		WITH RECURSIVE roots AS (
 			SELECT c.id FROM collections c WHERE c.owner_id = $1
@@ -82,7 +86,11 @@ func (s *Store) accessibleCollectionIDs(ctx context.Context, userID int64) ([]in
 		}
 		parents[id] = parent
 	}
-	return ids, shares, parents, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, nil, nil, err
+	}
+	cache.put(userID, accessEntry{ids: ids, shares: shares, parents: parents})
+	return ids, shares, parents, nil
 }
 
 func (s *Store) AccessibleCollectionIDs(ctx context.Context, userID int64) ([]int64, error) {

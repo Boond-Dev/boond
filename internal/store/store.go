@@ -21,11 +21,18 @@ type Store struct {
 }
 
 func Open(ctx context.Context, url string) (*Store, error) {
+	return OpenWithMaxConns(ctx, url, 10)
+}
+
+func OpenWithMaxConns(ctx context.Context, url string, maxConns int) (*Store, error) {
 	cfg, err := pgxpool.ParseConfig(url)
 	if err != nil {
 		return nil, fmt.Errorf("parse database url: %w", err)
 	}
-	cfg.MaxConns = 10
+	if maxConns < 1 {
+		maxConns = 10
+	}
+	cfg.MaxConns = int32(maxConns)
 	cfg.MinConns = 1
 	cfg.MaxConnLifetime = time.Hour
 	cfg.MaxConnIdleTime = 10 * time.Minute

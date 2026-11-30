@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"html"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -82,6 +83,49 @@ func (s *Server) listRaindrops(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"result": true, "items": items, "count": count})
 }
 
+func validateMediaURL(raw string) bool {
+	if len(raw) > 2048 || raw == "" {
+		return false
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.User != nil {
+		return false
+	}
+	if u.Scheme == "https" && u.Host != "" {
+		return true
+	}
+	return u.Scheme == "http" && (u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1")
+}
+
+func (p raindropPayload) validate() error {
+	if p.Title != nil && len(*p.Title) > 4096 {
+		return domain.Validation("title", "title is too long")
+	}
+	if p.Excerpt != nil && len(*p.Excerpt) > 64<<10 {
+		return domain.Validation("excerpt", "excerpt is too long")
+	}
+	if p.Note != nil && len(*p.Note) > 256<<10 {
+		return domain.Validation("note", "note is too long")
+	}
+	if p.Tags != nil && len(*p.Tags) > 100 {
+		return domain.Validation("tags", "too many tags")
+	}
+	if p.Cover != nil && *p.Cover != "" && !validateMediaURL(*p.Cover) {
+		return domain.Validation("cover", "cover must be an https URL")
+	}
+	if p.Media != nil {
+		if len(*p.Media) > 20 {
+			return domain.Validation("media", "too many media entries")
+		}
+		for _, m := range *p.Media {
+			if !validateMediaURL(m.Link) {
+				return domain.Validation("media", "media link must be an https URL")
+			}
+		}
+	}
+	return nil
+}
+
 func (s *Server) createRaindrops(w http.ResponseWriter, r *http.Request) {
 	u, ok := s.requireUser(w, r)
 	if !ok {
@@ -100,6 +144,10 @@ func (s *Server) createRaindrops(w http.ResponseWriter, r *http.Request) {
 	}
 	inputs := make([]domain.RaindropInput, 0, len(body.Items))
 	for _, p := range body.Items {
+		if err := p.validate(); err != nil {
+			s.fail(w, r, err)
+			return
+		}
 		inputs = append(inputs, p.input())
 	}
 	created, err := s.store.CreateRaindrops(r.Context(), u.ID, inputs)
@@ -151,6 +199,10 @@ func (s *Server) createRaindrop(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, domain.Validation("body", "invalid JSON body"))
 		return
 	}
+	if err := p.validate(); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	item, err := s.store.CreateRaindrop(r.Context(), u.ID, p.input())
 	if err != nil {
 		s.fail(w, r, err)
@@ -175,6 +227,10 @@ func (s *Server) updateRaindrop(w http.ResponseWriter, r *http.Request) {
 	var p raindropPayload
 	if err := decodeJSON(r, &p); err != nil {
 		s.fail(w, r, domain.Validation("body", "invalid JSON body"))
+		return
+	}
+	if err := p.validate(); err != nil {
+		s.fail(w, r, err)
 		return
 	}
 	item, err := s.store.UpdateRaindrop(r.Context(), u.ID, id, p.input())
@@ -246,6 +302,10 @@ func (s *Server) batchUpdateRaindrops(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	danger := r.URL.Query().Get("dangerAll") == "true" || r.URL.Query().Get("dangerAll") == "1"
+	if err := p.validate(); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	n, err := s.store.BatchUpdateRaindrops(r.Context(), u.ID, cid, ids, danger, r.URL.Query().Get("search"), p.input())
 	if err != nil {
 		s.fail(w, r, err)
@@ -269,6 +329,10 @@ func (s *Server) batchDeleteRaindrops(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := decodeJSON(r, &body); err != nil {
 		s.fail(w, r, domain.Validation("body", "invalid JSON body"))
+		return
+	}
+	if len(body.IDs) > 10000 {
+		s.fail(w, r, domain.Validation("ids", "at most 10000 ids per delete"))
 		return
 	}
 	danger := r.URL.Query().Get("dangerAll") == "true" || r.URL.Query().Get("dangerAll") == "1"

@@ -65,7 +65,10 @@ func integrationServer(t *testing.T) (*httptest.Server, *store.Store) {
 		CookieName: "boond_session", AllowedOrigins: []string{"http://localhost:8080"},
 		SessionTTL: 24 * time.Hour, MaxBodyBytes: 32 << 20, RateLimitPerMin: 10000,
 		StoragePath: t.TempDir(), MaxUploadBytes: 10 << 20, UserQuotaBytes: 100 << 20,
-		ExportMaxBytes: 10 << 20, AutoConfirmEmail: true,
+		ExportMaxBytes: 10 << 20, AutoConfirmEmail: true, AllowUnconfirmedLogin: true,
+		SignupMode: "open", JWTSecret: []byte("01234567890123456789012345678901"),
+		SealingKey:     []byte("01234567890123456789012345678901"),
+		MaxImagePixels: 25_000_000, MaxConfigBytes: 64 << 10, BackupRetention: 30,
 	}
 	ts := httptest.NewServer(New(cfg, st, slog.New(slog.NewTextHandler(io.Discard, nil))).Handler())
 	t.Cleanup(ts.Close)
@@ -566,7 +569,7 @@ func TestIntegrationHTTPExportBackup(t *testing.T) {
 		}
 	}
 
-	backup := c.do("GET", "/v1/backup", nil, http.StatusOK)
+	backup := c.do("POST", "/v1/backup?wait=1", nil, http.StatusOK)
 	jobID, _ := backup["jobId"].(string)
 	if jobID == "" {
 		t.Fatalf("backup=%+v", backup)
@@ -691,11 +694,12 @@ func TestIntegrationHTTPOAuth(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	body, _ := io.ReadAll(res.Body)
 	res.Body.Close()
 	loc, _ := url.Parse(res.Header.Get("Location"))
 	code := loc.Query().Get("code")
 	if res.StatusCode != http.StatusSeeOther || code == "" {
-		t.Fatalf("authorize POST status=%d location=%s", res.StatusCode, loc)
+		t.Fatalf("authorize POST status=%d location=%s body=%s", res.StatusCode, loc, body)
 	}
 
 	tokenForm := url.Values{

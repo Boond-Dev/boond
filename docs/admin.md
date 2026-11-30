@@ -11,7 +11,8 @@ accounts with `users.is_admin = true` can sign in.
 
 ## Default admin
 
-On startup Boond ensures the configured admin account exists:
+On startup Boond creates the configured admin only when **no administrator exists**
+and `BOOND_ADMIN_PASSWORD` is set (12+ characters):
 
 ```env
 BOOND_ADMIN_USER=admin
@@ -19,16 +20,26 @@ BOOND_ADMIN_EMAIL=admin@localhost
 BOOND_ADMIN_PASSWORD=
 ```
 
-If the account does not exist and `BOOND_ADMIN_PASSWORD` is empty, a random
-password is generated and written to the startup log once. Change the username or
-password later in the admin Users tab.
+If no administrator exists and no password is configured, startup logs a warning and
+continues without an admin. Create or reset one from the host:
+
+```sh
+BOOND_ADMIN_PASSWORD='...' boond admin create
+BOOND_ADMIN_PASSWORD='...' boond admin reset-password
+boond admin promote   # explicitly promote BOOND_ADMIN_USER; no password needed
+```
+
+No password is ever written to logs. Change the username/email/password later in the
+Users tab; usernames such as `admin`, `root`, and `support` are reserved for signup.
 
 ## Tabs
 
 - **Users** — create, edit, reset password, grant/revoke admin, and soft-delete users.
 - **Environment** — edit an allowlisted set of `BOOND_*` values. Values are stored in
-  the `settings` table and override `.env` after a server restart. The database URL,
-  JWT secret, and bootstrap/admin password are deliberately not editable there.
+  the `settings` table and override `.env` after a server restart. Secret values
+  (SMTP password, S3 keys, etc.) are AES-GCM encrypted at rest and are never returned
+  by the API; the UI sends only changed keys. The database URL, JWT secret, and
+  admin password are deliberately not editable there.
 - **Backups** — list, download, and delete local and S3-backed backup archives.
 - **Database** — download a `pg_dump` SQL archive.
 
@@ -36,7 +47,9 @@ password later in the admin Users tab.
 
 The container image includes `postgresql-client` so `/admin/api/dump` can run
 `pg_dump`. Host binaries need `pg_dump` on `PATH`; without it the endpoint returns
-`501`.
+`501`. The database password is passed through `PGPASSWORD`, never on the command
+line. Admin dump, settings changes, user changes, and backup downloads are written to
+`audit_logs`.
 
 ## Security notes
 

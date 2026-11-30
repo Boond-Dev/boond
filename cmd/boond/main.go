@@ -11,6 +11,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -44,12 +45,20 @@ func run() error {
 	log := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	slog.SetDefault(log)
 
+	httpapi.BuildVersion, httpapi.BuildCommit, httpapi.BuildDate = version, commit, date
+	if cmd == "version" {
+		fmt.Printf("boond %s (%s, %s)\n", version, commit, date)
+		return nil
+	}
+	if cmd == "healthcheck" {
+		return healthcheck()
+	}
 	cfg, err := config.Load()
 	if err != nil {
 		return err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	st, err := store.Open(ctx, cfg.DatabaseURL)
+	st, err := store.OpenWithMaxConns(ctx, cfg.DatabaseURL, cfg.DBMaxConns)
 	cancel()
 	if err != nil {
 		return err
@@ -59,12 +68,31 @@ func run() error {
 	// Admin-panel overrides live in PostgreSQL and must be applied before
 	// services are constructed, so a restart is enough to change settings.
 	if settings, err := st.Settings(context.Background()); err == nil && len(settings) > 0 {
+		for key, value := range settings {
+			if strings.HasPrefix(value, "enc:v1:") {
+				plain, err := auth.Open(cfg.SealingKey, strings.TrimPrefix(value, "enc:v1:"))
+				if err != nil {
+					delete(settings, key)
+					continue
+				}
+				settings[key] = plain
+			} else if isSecretSetting(key) && value != "" {
+				// Migrate values saved by older admin builds to encrypted-at-rest.
+				if sealed, err := auth.Seal(cfg.SealingKey, value); err == nil {
+					_ = st.SetSetting(context.Background(), key, "enc:v1:"+sealed)
+				}
+			}
+		}
 		if overridden, err := config.ApplyEnvOverrides(settings); err == nil {
 			cfg = overridden
+		} else {
+			log.Error("saved admin settings are invalid; starting with environment values", "error", err)
 		}
 	}
 
 	switch cmd {
+	case "doctor":
+		return doctor(cfg)
 	case "migrate":
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 		defer cancel()
@@ -76,6 +104,8 @@ func run() error {
 	case "version":
 		fmt.Printf("boond %s (%s, %s)\n", version, commit, date)
 		return nil
+	case "admin":
+		return adminCommand(context.Background(), st, cfg)
 	case "serve":
 		if cfg.MigrateOnStart {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
@@ -93,10 +123,72 @@ func run() error {
 		}
 		go reminderLoop(context.Background(), st, log)
 		go purgeLoop(context.Background(), st, log, cfg.StoragePath)
+		go cleanupLoop(context.Background(), st, log)
 		return serve(cfg, st, log)
 	default:
 		return fmt.Errorf("unknown command %q (want serve, migrate, or version)", cmd)
 	}
+}
+
+func isSecretSetting(key string) bool {
+	return strings.Contains(key, "PASSWORD") || strings.Contains(key, "SECRET") ||
+		strings.Contains(key, "ACCESS_KEY") || key == "BOOND_JWT_SECRET"
+}
+
+func healthcheck() error {
+	raw := os.Getenv("BOOND_HEALTHCHECK_URL")
+	if raw == "" {
+		raw = "http://127.0.0.1:8080/healthz"
+	}
+	client := &http.Client{Timeout: 5 * time.Second}
+	res, err := client.Get(raw)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return fmt.Errorf("health endpoint returned %s", res.Status)
+	}
+	return nil
+}
+
+func doctor(cfg config.Config) error {
+	var warnings []string
+	if len(cfg.JWTSecret) < 32 {
+		warnings = append(warnings, "JWT secret is shorter than 32 bytes")
+	}
+	if cfg.CookieSameSite == "none" && !cfg.SecureCookies {
+		warnings = append(warnings, "SameSite=None requires Secure cookies")
+	}
+	if cfg.PublicURL.Scheme == "https" && !cfg.SecureCookies {
+		warnings = append(warnings, "https public URL with insecure cookies")
+	}
+	if len(cfg.TrustedProxies) == 0 {
+		warnings = append(warnings, "no trusted proxies configured; X-Forwarded-For will be ignored")
+	}
+	if cfg.SignupMode == "open" {
+		warnings = append(warnings, "open signup is enabled")
+	}
+	if cfg.SMTPHost == "" {
+		warnings = append(warnings, "SMTP is not configured; email verification and password reset are unavailable")
+	}
+	if err := os.MkdirAll(cfg.StoragePath, 0o700); err != nil {
+		warnings = append(warnings, "storage path is not writable: "+err.Error())
+	} else {
+		probe := filepath.Join(cfg.StoragePath, ".doctor-write-test")
+		if err := os.WriteFile(probe, []byte("ok"), 0o600); err != nil {
+			warnings = append(warnings, "storage path is not writable: "+err.Error())
+		} else {
+			_ = os.Remove(probe)
+		}
+	}
+	for _, warning := range warnings {
+		fmt.Fprintln(os.Stderr, "warning:", warning)
+	}
+	if len(warnings) == 0 {
+		fmt.Println("configuration looks good")
+	}
+	return nil
 }
 
 func bootstrap(ctx context.Context, st *store.Store, cfg config.Config, log *slog.Logger) error {
@@ -110,8 +202,8 @@ func bootstrap(ctx context.Context, st *store.Store, cfg config.Config, log *slo
 	if cfg.BootstrapPass == "" {
 		return errors.New("BOOND_BOOTSTRAP_PASSWORD is required when creating the first user")
 	}
-	if len(cfg.BootstrapPass) < 8 {
-		return errors.New("BOOND_BOOTSTRAP_PASSWORD must be at least 8 characters")
+	if len(cfg.BootstrapPass) < 12 {
+		return errors.New("BOOND_BOOTSTRAP_PASSWORD must be at least 12 characters")
 	}
 	hash, err := auth.HashPassword(cfg.BootstrapPass)
 	if err != nil {
@@ -121,41 +213,38 @@ func bootstrap(ctx context.Context, st *store.Store, cfg config.Config, log *slo
 	if err != nil {
 		return fmt.Errorf("bootstrap user: %w", err)
 	}
-	if cfg.AutoConfirmEmail {
-		_ = st.SetEmailConfirmed(ctx, user.ID)
+	_ = st.SetEmailConfirmed(ctx, user.ID)
+	if err := st.SetAdmin(ctx, user.ID, true); err != nil {
+		return err
 	}
-	log.Info("bootstrap user created", "user_id", user.ID, "username", user.Name)
+	log.Info("bootstrap administrator created", "user_id", user.ID, "username", user.Name)
 	return nil
 }
 
 func ensureAdmin(ctx context.Context, st *store.Store, cfg config.Config, log *slog.Logger) error {
-	user, err := st.GetUserByUsername(ctx, cfg.AdminUser)
-	if err == nil {
-		if !user.Admin {
-			if err := st.SetAdmin(ctx, user.ID, true); err != nil {
-				return err
-			}
-		}
-		return nil
-	}
-	password := cfg.AdminPassword
-	generated := false
-	if password == "" {
-		token, _, err := auth.NewOpaqueToken("")
-		if err != nil {
-			return err
-		}
-		password = token[:20]
-		generated = true
-	}
-	if len(password) < 8 {
-		return errors.New("BOOND_ADMIN_PASSWORD must be at least 8 characters")
-	}
-	hash, err := auth.HashPassword(password)
+	n, err := st.CountAdmins(ctx)
 	if err != nil {
 		return err
 	}
-	user, err = st.CreateUser(ctx, cfg.AdminUser, cfg.AdminEmail, cfg.AdminUser, hash, cfg.UserQuotaBytes)
+	if n > 0 {
+		return nil
+	}
+	if cfg.AdminPassword == "" {
+		log.Warn("no administrator account exists; set BOOND_ADMIN_PASSWORD and restart, or run `boond admin create`")
+		return nil
+	}
+	if len(cfg.AdminPassword) < 12 {
+		return errors.New("BOOND_ADMIN_PASSWORD must be at least 12 characters")
+	}
+	if user, err := st.GetUserByUsername(ctx, cfg.AdminUser); err == nil {
+		_ = user
+		return errors.New("no administrator exists and BOOND_ADMIN_USER is already taken; run `boond admin create` with a different username")
+	}
+	hash, err := auth.HashPassword(cfg.AdminPassword)
+	if err != nil {
+		return err
+	}
+	user, err := st.CreateUser(ctx, cfg.AdminUser, cfg.AdminEmail, cfg.AdminUser, hash, cfg.UserQuotaBytes)
 	if err != nil {
 		return fmt.Errorf("create admin user: %w", err)
 	}
@@ -165,12 +254,88 @@ func ensureAdmin(ctx context.Context, st *store.Store, cfg config.Config, log *s
 	if err := st.SetAdmin(ctx, user.ID, true); err != nil {
 		return err
 	}
-	if generated {
-		log.Warn("created default admin user; set BOOND_ADMIN_PASSWORD or change it in /admin", "username", cfg.AdminUser, "password", password)
-	} else {
-		log.Info("created default admin user", "username", cfg.AdminUser)
+	log.Info("created administrator account", "username", cfg.AdminUser)
+	return nil
+}
+
+func adminCommand(ctx context.Context, st *store.Store, cfg config.Config) error {
+	sub := "create"
+	if len(os.Args) > 2 {
+		sub = os.Args[2]
+	}
+	if sub == "promote" {
+		user, err := st.GetUserByUsername(ctx, cfg.AdminUser)
+		if err != nil {
+			return err
+		}
+		if err := st.SetAdmin(ctx, user.ID, true); err != nil {
+			return err
+		}
+		fmt.Printf("promoted %s to administrator\n", user.Name)
+		return nil
+	}
+	password := os.Getenv("BOOND_ADMIN_PASSWORD")
+	if len(password) < 12 {
+		return errors.New("BOOND_ADMIN_PASSWORD must be at least 12 characters")
+	}
+	hash, err := auth.HashPassword(password)
+	if err != nil {
+		return err
+	}
+	switch sub {
+	case "create":
+		n, err := st.CountAdmins(ctx)
+		if err != nil {
+			return err
+		}
+		if n > 0 {
+			return errors.New("an administrator already exists")
+		}
+		if _, err := st.GetUserByUsername(ctx, cfg.AdminUser); err == nil {
+			return fmt.Errorf("username %q is already taken", cfg.AdminUser)
+		}
+		user, err := st.CreateUser(ctx, cfg.AdminUser, cfg.AdminEmail, cfg.AdminUser, hash, cfg.UserQuotaBytes)
+		if err != nil {
+			return err
+		}
+		if err := st.SetEmailConfirmed(ctx, user.ID); err != nil {
+			return err
+		}
+		if err := st.SetAdmin(ctx, user.ID, true); err != nil {
+			return err
+		}
+		return nil
+	case "reset-password":
+		user, err := st.GetUserByUsername(ctx, cfg.AdminUser)
+		if err != nil {
+			return err
+		}
+		if !user.Admin {
+			return errors.New("configured user is not an administrator (use `boond admin promote`)")
+		}
+		if err := st.SetPasswordHash(ctx, user.ID, hash); err != nil {
+			return err
+		}
+		_ = st.RevokeAllSessions(ctx, user.ID)
+		fmt.Printf("password reset for %s\n", user.Name)
+	default:
+		return errors.New("unknown admin subcommand (want create, promote, or reset-password)")
 	}
 	return nil
+}
+func cleanupLoop(ctx context.Context, st *store.Store, log *slog.Logger) {
+	ticker := time.NewTicker(time.Hour)
+	defer ticker.Stop()
+	for {
+		if err := st.CleanupExpired(ctx); err != nil {
+			log.Error("expired auth cleanup", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
 }
 
 func purgeLoop(ctx context.Context, st *store.Store, log *slog.Logger, storagePath string) {
@@ -182,7 +347,7 @@ func purgeLoop(ctx context.Context, st *store.Store, log *slog.Logger, storagePa
 		}
 		for _, id := range ids {
 			// Remove per-user media that the database cannot reference anymore.
-			for _, prefix := range []string{"avatars", "files", "cache"} {
+			for _, prefix := range []string{"avatars", "files", "cache", "covers", "backups", "oauth-icons"} {
 				_ = os.RemoveAll(filepath.Join(storagePath, prefix, strconv.FormatInt(id, 10)))
 			}
 			log.Info("purged deleted account", "user_id", id)
@@ -211,7 +376,7 @@ func reminderLoop(ctx context.Context, st *store.Store, log *slog.Logger) {
 		for _, r := range due {
 			// FCM/SMTP delivery is pluggable. With neither configured, mark the
 			// reminder delivered and log it instead of retrying forever.
-			log.Info("reminder due", "raindrop_id", r.ID, "user_id", r.UserID, "title", r.Title, "link", r.Link)
+			log.Info("reminder due", "raindrop_id", r.ID, "user_id", r.UserID)
 		}
 	}
 	sweep()

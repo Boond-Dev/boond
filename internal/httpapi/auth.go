@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"crypto/subtle"
 	"encoding/json"
 	"mime"
 	"net/http"
@@ -28,6 +29,7 @@ type signupRequest struct {
 	Email     string `json:"email"`
 	Password  string `json:"password"`
 	Recaptcha string `json:"recaptcha"`
+	Invite    string `json:"invite"`
 }
 
 func (s *Server) isForm(r *http.Request) bool {
@@ -55,6 +57,12 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		s.loginFailure(w, r, req.Redirect, "Email and password are required", true)
 		return
 	}
+	loginKey := strings.ToLower(req.Email)
+	if !s.limit(r, "login:ip:"+s.clientIP(r), 20, 15*time.Minute) ||
+		!s.limit(r, "login:account:"+loginKey, 10, 15*time.Minute) {
+		s.fail(w, r, domain.NewError(http.StatusTooManyRequests, "rate_limit", "too many login attempts"))
+		return
+	}
 	user, err := s.store.GetUserByLogin(r.Context(), req.Email)
 	if err != nil {
 		auth.DummyVerify(req.Password)
@@ -63,6 +71,10 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	}
 	if !auth.VerifyPassword(user.PasswordHash, req.Password) {
 		s.loginFailure(w, r, req.Redirect, "Invalid email or password", true)
+		return
+	}
+	if !user.EmailConfirmed && !s.cfg.AllowUnconfirmedLogin {
+		s.fail(w, r, domain.NewError(http.StatusForbidden, "email_unconfirmed", "confirm your email before signing in"))
 		return
 	}
 	if user.TFA.Enabled {
@@ -112,8 +124,26 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, domain.Validation("body", "invalid JSON body"))
 		return
 	}
+	if !s.limit(r, "signup:"+s.clientIP(r), 5, time.Hour) {
+		s.fail(w, r, domain.NewError(http.StatusTooManyRequests, "rate_limit", "too many signup attempts"))
+		return
+	}
+	switch s.cfg.SignupMode {
+	case "closed":
+		s.fail(w, r, domain.NewError(http.StatusForbidden, "signup_closed", "account registration is disabled"))
+		return
+	case "invite":
+		if subtle.ConstantTimeCompare([]byte(req.Invite), []byte(s.cfg.SignupInviteCode)) != 1 {
+			s.fail(w, r, domain.NewError(http.StatusForbidden, "invite_required", "a valid invite code is required"))
+			return
+		}
+	}
 	req.Name = strings.TrimSpace(req.Name)
 	req.Email = strings.ToLower(strings.TrimSpace(req.Email))
+	if reservedUsername(req.Name) {
+		s.fail(w, r, domain.Validation("name", "this username is reserved"))
+		return
+	}
 	if !usernameRe.MatchString(req.Name) {
 		s.fail(w, r, domain.Validation("name", "invalid username"))
 		return
@@ -122,11 +152,13 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, domain.NewError(http.StatusBadRequest, "email_required", "email is required"))
 		return
 	}
-	if _, err := mail.ParseAddress(req.Email); err != nil {
+	addr, err := mail.ParseAddress(req.Email)
+	if err != nil || addr.Address == "" {
 		s.fail(w, r, domain.Validation("email", "invalid email"))
 		return
 	}
-	if len(req.Password) < 8 || len(req.Password) > 256 {
+	req.Email = strings.ToLower(addr.Address)
+	if !validPassword(req.Password) {
 		s.fail(w, r, domain.Validation("password", "password must be 8–256 characters"))
 		return
 	}
@@ -137,6 +169,11 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request) {
 	}
 	user, err := s.store.CreateUser(r.Context(), req.Name, req.Email, req.Name, hash, s.cfg.UserQuotaBytes)
 	if err != nil {
+		// Do not disclose whether the username or email already exists.
+		if domain.AsError(err).Status == http.StatusConflict {
+			s.fail(w, r, domain.Conflict("could not create account"))
+			return
+		}
 		s.fail(w, r, err)
 		return
 	}
@@ -144,16 +181,37 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request) {
 		if err := s.store.SetEmailConfirmed(r.Context(), user.ID); err == nil {
 			user, _ = s.store.GetUserByID(r.Context(), user.ID)
 		}
+	} else if token, err := s.store.CreateEmailToken(r.Context(), user.ID, "confirm", user.Email, nil, 24*time.Hour); err == nil {
+		link := strings.TrimRight(s.cfg.AppURL.String(), "/") + "/account/confirm/" + token
+		s.sendEmail(user.Email, "Confirm your Boond account", "Confirm your account:\n\n"+link)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"result": true, "user": user})
 }
 
+func validPassword(password string) bool {
+	return len(password) >= 8 && len(password) <= 256
+}
+
+func reservedUsername(name string) bool {
+	switch strings.ToLower(strings.TrimSpace(name)) {
+	case "admin", "administrator", "root", "support", "system", "boond", "security":
+		return true
+	}
+	return false
+}
+
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodGet {
+		if site := r.Header.Get("Sec-Fetch-Site"); site == "cross-site" {
+			s.fail(w, r, domain.Forbidden("cross-site logout is not allowed"))
+			return
+		}
+	}
 	if c, err := r.Cookie(s.cfg.CookieName); err == nil && c.Value != "" {
 		_ = s.store.RevokeSession(r.Context(), c.Value)
 	}
 	if u := userFrom(r.Context()); u != nil {
-		if r.URL.Query().Has("all") {
+		if r.URL.Query().Has("all") && r.Method == http.MethodPost {
 			_ = s.store.RevokeAllSessions(r.Context(), u.ID)
 		}
 	}
@@ -174,7 +232,8 @@ func (s *Server) safeAppRedirect(raw string) string {
 		return s.cfg.AppURL.String()
 	}
 	if !u.IsAbs() {
-		if !strings.HasPrefix(raw, "/") || strings.HasPrefix(raw, "//") {
+		if !strings.HasPrefix(raw, "/") || strings.HasPrefix(raw, "//") ||
+			strings.ContainsAny(raw, "\r\n\t\\") {
 			return s.cfg.AppURL.String()
 		}
 		return strings.TrimRight(s.cfg.AppURL.String(), "/") + raw
@@ -222,13 +281,13 @@ func (s *Server) publicUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"result": true, "user": map[string]any{
-		"_id": u.ID, "name": u.Name, "fullName": u.FullName, "email_MD5": u.EmailMD5,
+		"_id": u.ID, "name": u.Name, "fullName": u.FullName,
 		"avatar": u.Avatar, "pro": true, "registered": u.Registered,
 	}})
 }
 
 func (s *Server) removeAccountPage(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.requireUser(w, r); !ok {
+	if _, ok := s.requireSessionUser(w, r); !ok {
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -236,12 +295,29 @@ func (s *Server) removeAccountPage(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write([]byte(`<!doctype html><meta charset="utf-8"><title>Delete account</title>
 <body style="font-family:system-ui;max-width:40rem;margin:4rem auto">
 <h1>Delete your Boond account?</h1><p>This schedules deletion after 24 hours. Sessions are revoked immediately.</p>
-<form method="post" action="/v1/user/remove"><button type="submit">Delete account</button></form></body>`))
+<form method="post" action="/v1/user/remove">
+<label>Password (leave blank for social-only accounts)<input type="password" name="password" autocomplete="current-password"></label>
+<label>2FA code (if enabled)<input name="code" inputmode="numeric" autocomplete="one-time-code"></label>
+<label>Type DELETE to confirm<input name="confirm" autocomplete="off"></label>
+<button type="submit">Delete account</button></form></body>`))
 }
 
 func (s *Server) removeAccount(w http.ResponseWriter, r *http.Request) {
-	u, ok := s.requireUser(w, r)
+	u, ok := s.requireSessionUser(w, r)
 	if !ok {
+		return
+	}
+	_ = r.ParseForm()
+	if r.FormValue("confirm") != "DELETE" {
+		s.fail(w, r, domain.Validation("confirm", "type DELETE to confirm"))
+		return
+	}
+	if u.PasswordHash != "" && !auth.VerifyPassword(u.PasswordHash, r.FormValue("password")) {
+		s.fail(w, r, domain.Unauthorized("password is incorrect"))
+		return
+	}
+	if u.TFA.Enabled && !s.verifyTFA(r, u, r.FormValue("code")) {
+		s.fail(w, r, domain.Unauthorized("valid 2FA code required"))
 		return
 	}
 	if err := s.store.DeleteUser(r.Context(), u.ID); err != nil {
@@ -324,7 +400,7 @@ func (s *Server) issueSession(w http.ResponseWriter, r *http.Request, userID int
 	if err != nil {
 		return err
 	}
-	if err := s.store.CreateSession(r.Context(), userID, token, time.Now().Add(s.cfg.SessionTTL), clientIP(r), r.UserAgent()); err != nil {
+	if err := s.store.CreateSession(r.Context(), userID, token, time.Now().Add(s.cfg.SessionTTL), s.clientIP(r), r.UserAgent()); err != nil {
 		return err
 	}
 	s.writeSessionCookie(w, token)
