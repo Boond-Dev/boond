@@ -1,11 +1,14 @@
 package httpapi
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
+	"github.com/boond-dev/server/internal/archive"
 	"github.com/boond-dev/server/internal/domain"
 	"github.com/boond-dev/server/internal/icons"
 )
@@ -271,7 +274,7 @@ func (s *Server) covers(w http.ResponseWriter, r *http.Request) {
 	base := strings.TrimRight(s.cfg.APIURL.String(), "/")
 	for gi := range items {
 		for ii := range items[gi].Icons {
-			if items[gi].Icons[ii].Asset != "" {
+			if items[gi].Icons[ii].Asset != "" || items[gi].Icons[ii].Remote != "" {
 				items[gi].Icons[ii].PNG = base + "/v1/icons/cover/" +
 					url.PathEscape(items[gi].Icons[ii].Pack) + "/" +
 					url.PathEscape(items[gi].Icons[ii].Key)
@@ -282,19 +285,39 @@ func (s *Server) covers(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) iconCover(w http.ResponseWriter, r *http.Request) {
-	data, contentType, ok := icons.Asset(pathParam(r, "pack"), pathParam(r, "key"))
-	if !ok {
-		s.fail(w, r, domain.NotFound("icon not found"))
-		return
-	}
-	w.Header().Set("Content-Type", contentType)
-	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	pack, key := pathParam(r, "pack"), pathParam(r, "key")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	// The web app can be served from another origin with COEP enabled. Icon
 	// images are embedded with <img>, so they need an explicit CORP grant.
 	w.Header().Set("Cross-Origin-Resource-Policy", "cross-origin")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
-	_, _ = w.Write(data)
+
+	if data, contentType, ok := icons.Asset(pack, key); ok {
+		w.Header().Set("Content-Type", contentType)
+		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		_, _ = w.Write(data)
+		return
+	}
+
+	remote, ok := icons.RemoteURL(pack, key)
+	if !ok {
+		s.fail(w, r, domain.NotFound("icon not found"))
+		return
+	}
+	cacheKey := "icon:" + pack + "/" + key
+	if entry, ok := s.getIconCache(cacheKey); ok {
+		s.writeIcon(w, r, entry)
+		return
+	}
+	body, _, err := archive.Fetch(r.Context(), remote, 1<<20, 15*time.Second)
+	if err != nil || !bytes.Contains(body, []byte("<svg")) {
+		s.fail(w, r, domain.NewError(http.StatusBadGateway, "icon_fetch_failed", "icon source unavailable"))
+		return
+	}
+	body = icons.NeutralizeSVG(body)
+	entry := iconCacheEntry{data: body, contentType: "image/svg+xml", expires: time.Now().Add(7 * 24 * time.Hour)}
+	s.setIconCache(cacheKey, entry)
+	s.writeIcon(w, r, entry)
 }
 
 func (s *Server) iconFont(w http.ResponseWriter, r *http.Request) {

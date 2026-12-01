@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/boond-dev/server/internal/config"
+	"github.com/boond-dev/server/internal/icons"
 	"github.com/boond-dev/server/internal/store"
 )
 
@@ -126,28 +127,50 @@ func TestIcons8CoverAsset(t *testing.T) {
 		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
 	}
 
+	req = httptest.NewRequest(http.MethodGet, "/v1/collections/covers?q=home", nil)
+	rec = httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "/v1/icons/cover/bx/") {
+		t.Fatalf("remote cover URL status=%d body=%s", rec.Code, rec.Body.String())
+	}
+
 	req = httptest.NewRequest(http.MethodGet, "/v1/icons/cover/i8/i8-bookmark", nil)
+	req.Header.Set("Origin", "http://localhost:8080")
 	rec = httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "image/svg+xml" ||
 		rec.Header().Get("Cross-Origin-Resource-Policy") != "cross-origin" ||
+		rec.Header().Get("Access-Control-Allow-Origin") != "http://localhost:8080" ||
 		!strings.Contains(rec.Body.String(), "<svg") {
-		t.Fatalf("asset status=%d type=%q corp=%q body=%s", rec.Code,
-			rec.Header().Get("Content-Type"), rec.Header().Get("Cross-Origin-Resource-Policy"), rec.Body.String())
+		t.Fatalf("asset status=%d type=%q corp=%q cors=%q body=%s", rec.Code,
+			rec.Header().Get("Content-Type"), rec.Header().Get("Cross-Origin-Resource-Policy"),
+			rec.Header().Get("Access-Control-Allow-Origin"), rec.Body.String())
 	}
 }
 
-func TestSvgPackAssetCORS(t *testing.T) {
-	s := testServer(t)
-	req := httptest.NewRequest(http.MethodGet, "/v1/icons/cover/bx/bx-home", nil)
-	req.Header.Set("Origin", "http://localhost:8080")
-	rec := httptest.NewRecorder()
-	s.Handler().ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "image/svg+xml" ||
-		rec.Header().Get("Access-Control-Allow-Origin") != "http://localhost:8080" ||
-		!strings.Contains(rec.Body.String(), "#9aa0a6") {
-		t.Fatalf("asset status=%d type=%q cors=%q body=%s", rec.Code,
-			rec.Header().Get("Content-Type"), rec.Header().Get("Access-Control-Allow-Origin"), rec.Body.String())
+func TestRemoteIconURL(t *testing.T) {
+	groups, err := icons.Search("home", 60)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var box *icons.Icon
+	for gi := range groups {
+		for ii := range groups[gi].Icons {
+			if groups[gi].Icons[ii].Pack == "bx" {
+				box = &groups[gi].Icons[ii]
+			}
+		}
+	}
+	if box == nil {
+		t.Fatal("Boxicons home not found")
+	}
+	remote, ok := icons.RemoteURL("bx", box.Key)
+	if !ok || !strings.HasPrefix(remote, "https://cdn.jsdelivr.net/npm/boxicons@") ||
+		!strings.HasSuffix(remote, ".svg") {
+		t.Fatalf("remote=%q ok=%v", remote, ok)
+	}
+	if _, ok := icons.RemoteURL("fa", box.Key); ok {
+		t.Fatal("remote URL lookup ignored pack")
 	}
 }
 

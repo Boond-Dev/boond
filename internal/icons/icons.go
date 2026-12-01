@@ -3,6 +3,7 @@ package icons
 import (
 	"embed"
 	"encoding/json"
+	"net/url"
 	"sort"
 	"strings"
 	"sync"
@@ -12,13 +13,14 @@ import (
 var assets embed.FS
 
 type Icon struct {
-	Key   string   `json:"key"`
-	Pack  string   `json:"pack"`
-	Title string   `json:"title"`
-	Glyph string   `json:"glyph"`
-	PNG   string   `json:"png,omitempty"`
-	Terms []string `json:"terms,omitempty"`
-	Asset string   `json:"-"`
+	Key    string   `json:"key"`
+	Pack   string   `json:"pack"`
+	Title  string   `json:"title"`
+	Glyph  string   `json:"glyph"`
+	PNG    string   `json:"png,omitempty"`
+	Terms  []string `json:"terms,omitempty"`
+	Asset  string   `json:"-"`
+	Remote string   `json:"-"`
 }
 
 type Group struct {
@@ -27,9 +29,11 @@ type Group struct {
 }
 
 type manifestEntry struct {
-	Glyph string   `json:"glyph"`
-	File  string   `json:"file"`
-	Terms []string `json:"terms"`
+	Glyph  string   `json:"glyph"`
+	File   string   `json:"file"`
+	Remote string   `json:"remote"`
+	Title  string   `json:"title"`
+	Terms  []string `json:"terms"`
 }
 
 var (
@@ -75,11 +79,15 @@ func load() {
 			return
 		}
 		for key, m := range wrapper.Icons {
-			title := key
-			if len(m.Terms) > 0 {
+			title := m.Title
+			if title == "" && len(m.Terms) > 0 {
 				title = m.Terms[0]
 			}
-			icon := Icon{Key: key, Pack: pack, Title: title, Glyph: m.Glyph, Terms: m.Terms, Asset: m.File}
+			if title == "" {
+				title = key
+			}
+			icon := Icon{Key: key, Pack: pack, Title: title, Glyph: m.Glyph,
+				Terms: m.Terms, Asset: m.File, Remote: m.Remote}
 			byKey[key] = icon
 			byPack[pack] = append(byPack[pack], icon)
 		}
@@ -151,6 +159,11 @@ func Search(query string, limit int) ([]Group, error) {
 		if countIcons(groups) >= limit {
 			break
 		}
+		// Keep the result page useful across packs. A single large library
+		// (Material has thousands of variants) must not hide every other pack.
+		if len(groups[item.icon.Pack]) >= 8 {
+			continue
+		}
 		groups[item.icon.Pack] = append(groups[item.icon.Pack], item.icon)
 	}
 	out := make([]Group, 0, len(order))
@@ -202,7 +215,43 @@ func Asset(pack, key string) ([]byte, string, bool) {
 	return data, "image/svg+xml", true
 }
 
+var remoteBases = map[string]string{
+	"bx": "https://cdn.jsdelivr.net/npm/boxicons@2.1.4/svg/",
+	"md": "https://cdn.jsdelivr.net/npm/@material-design-icons/svg@0.14.15/",
+	"fa": "https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@7.3.1/svgs/",
+	"fe": "https://cdn.jsdelivr.net/npm/feather-icons@4.29.2/dist/icons/",
+	"io": "https://cdn.jsdelivr.net/npm/ionicons@8.1.1/dist/svg/",
+	"bi": "https://cdn.jsdelivr.net/npm/bootstrap-icons@1.13.2/icons/",
+	"ri": "https://cdn.jsdelivr.net/npm/remixicon@4.9.1/icons/",
+	"he": "https://cdn.jsdelivr.net/npm/heroicons@2.2.0/",
+	"cg": "https://cdn.jsdelivr.net/npm/css.gg@2.0.0/icons/svg/",
+}
+
+// RemoteURL returns the immutable jsDelivr URL for an icon whose SVG is not
+// bundled. Only paths from the trusted manifests can reach this function.
+func RemoteURL(pack, key string) (string, bool) {
+	icon, ok := all()[key]
+	if !ok || icon.Pack != strings.ToLower(strings.TrimSpace(pack)) || icon.Remote == "" {
+		return "", false
+	}
+	base := remoteBases[icon.Pack]
+	if base == "" {
+		return "", false
+	}
+	parts := strings.Split(icon.Remote, "/")
+	for i := range parts {
+		parts[i] = url.PathEscape(parts[i])
+	}
+	return base + strings.Join(parts, "/"), true
+}
+
 const iconInk = "#9aa0a6"
+
+// NeutralizeSVG gives monochrome upstream SVGs a neutral grey so they work on
+// both light and dark backgrounds.
+func NeutralizeSVG(data []byte) []byte {
+	return neutralSVG(data)
+}
 
 func neutralSVG(data []byte) []byte {
 	s := strings.ReplaceAll(string(data), "currentColor", iconInk)

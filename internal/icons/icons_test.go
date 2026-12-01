@@ -11,12 +11,14 @@ func TestSearchAndFont(t *testing.T) {
 		t.Fatalf("no results: %+v", groups)
 	}
 	g := groups[0].Icons[0]
-	if g.Glyph == "" || g.Pack == "" {
+	if g.Pack == "" || (g.Glyph == "" && g.Asset == "" && g.Remote == "") {
 		t.Fatalf("bad icon: %+v", g)
 	}
-	font, ok := Font(g.Pack)
-	if !ok || len(font) < 100 {
-		t.Fatalf("font missing for %s", g.Pack)
+	if g.Glyph != "" {
+		font, ok := Font(g.Pack)
+		if !ok || len(font) < 100 {
+			t.Fatalf("font missing for %s", g.Pack)
+		}
 	}
 	featured, _ := Search("", 60)
 	if len(featured) != 1 || featured[0].Title != "Icons8 Flat Color" || len(featured[0].Icons) < 10 {
@@ -25,24 +27,31 @@ func TestSearchAndFont(t *testing.T) {
 }
 
 func TestCommonPacksSearch(t *testing.T) {
-	groups, err := Search("home", 60)
-	if err != nil {
-		t.Fatal(err)
-	}
 	found := map[string]bool{}
-	for _, group := range groups {
-		for _, icon := range group.Icons {
-			found[icon.Pack] = true
-			if icon.Asset != "" {
-				if _, _, ok := Asset(icon.Pack, icon.Key); !ok {
-					t.Errorf("asset missing for %s/%s", icon.Pack, icon.Key)
+	for _, query := range []string{"home", "house"} {
+		groups, err := Search(query, 60)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, group := range groups {
+			for _, icon := range group.Icons {
+				found[icon.Pack] = true
+				if icon.Asset != "" {
+					if _, _, ok := Asset(icon.Pack, icon.Key); !ok {
+						t.Errorf("asset missing for %s/%s", icon.Pack, icon.Key)
+					}
+				}
+				if icon.Remote != "" {
+					if _, ok := RemoteURL(icon.Pack, icon.Key); !ok {
+						t.Errorf("remote URL missing for %s/%s", icon.Pack, icon.Key)
+					}
 				}
 			}
 		}
 	}
 	for _, pack := range []string{"bx", "md", "fa", "fe", "io", "bi", "ri", "he", "cg", "i8"} {
 		if !found[pack] {
-			t.Errorf("pack %s missing from home search", pack)
+			t.Errorf("pack %s missing from common search", pack)
 		}
 	}
 }
