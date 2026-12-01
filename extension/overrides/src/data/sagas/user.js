@@ -205,13 +205,19 @@ function* logout({ ignore=false, all=false }) {
 	if (ignore)
 		return;
 
+	// Extension pages are cross-site to the API, so the GET logout route is
+	// rejected by the server's cross-site guard. POST is accepted and still
+	// revokes the cookie server-side.
 	try {
-		yield call(Api.get, 'auth/logout?no_redirect&'+(all===true?'all':''))
-		yield put({type: 'RESET'})
-		yield put({type: USER_NOT_AUTHORIZED})
+		yield call(Api.post, 'auth/logout?no_redirect=1'+(all===true?'&all':''))
 	} catch ({message}) {
 		console.log(message)
 	}
+
+	// Clear the local session even if the server request failed, otherwise the
+	// popup can remain stuck on the previous account.
+	yield put({type: 'RESET'})
+	yield put({type: USER_NOT_AUTHORIZED})
 }
 
 function* backup({ ignore=false, onSuccess, onFail }) {

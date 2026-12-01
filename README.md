@@ -96,7 +96,7 @@ the Go binary. The full contract and reconstructed architecture live under
 ## Releases
 
 The latest server and web images are **v0.16.2**. The extension bundles are currently
-`6.8.6-b0.12`; Chrome is not published to the Chrome Web Store, so use the ZIP from the
+`6.8.6-b0.13`; Chrome is not published to the Chrome Web Store, so use the ZIP from the
 release or load the unpacked build.
 
 ## Container images
@@ -218,6 +218,8 @@ and an optional renderer are implemented. Reminder
 delivery, broken-link checks, rendered-content search, and social sign-in remain
 deferred; Dropbox/GDrive/OneDrive destinations are still pending.
 See [`PROGRESS.md`](PROGRESS.md) for the running log.
+
+
 
 
 
