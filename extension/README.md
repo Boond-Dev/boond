@@ -9,15 +9,15 @@ client. The UI is unchanged except for the server-connection layer. See
 Boond extensions use `vUpstream-bOurversion`:
 
 ```text
-6.8.6-b0.13
+6.8.6-b0.14
 ```
 
 `6.8.6` is the Boond extension version derived from the upstream client;
-`b0.13` is the Boond release suffix. The source of truth is
+`b0.14` is the Boond release suffix. The source of truth is
 [`version.json`](version.json). Browser manifests require numeric versions, so
-the manifest uses `6.8.6.13`; Chrome exposes `6.8.6-b0.13` as `version_name`.
+the manifest uses `6.8.6.14`; Chrome exposes `6.8.6-b0.14` as `version_name`.
 Firefox/AMO does not display a separate `version_name`, so its manifest version is
-numeric, but the repository and release artifacts use `6.8.6-b0.13`.
+numeric, but the repository and release artifacts use `6.8.6-b0.14`.
 
 ## How it works
 
@@ -176,5 +176,6 @@ script so it can include icons and locales from the source tree.
 - The extension is not production-ready; see the root README warning.
 - Upstream UI branding remains; the store manifest is branded “Boond”.
 - Bookmark thumbnails still use Raindrop’s `rdl.ink` image worker; see `PRIVACY.md`.
+
 
 

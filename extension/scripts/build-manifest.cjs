@@ -50,8 +50,7 @@ json.homepage_url = 'https://github.com/boond-dev/server'
 // build policy rather than editing the vendored upstream manifest.
 if (vendor === 'firefox') {
     const gecko = json.browser_specific_settings?.gecko || {}
-    if (process.env.BOOND_FIREFOX_ID)
-        gecko.id = process.env.BOOND_FIREFOX_ID
+    gecko.id = process.env.BOOND_FIREFOX_ID || 'boond@drifty.win'
     if (process.env.BOOND_EXTENSION_AUTHOR)
         json.author = process.env.BOOND_EXTENSION_AUTHOR
     gecko.data_collection_permissions = {
@@ -71,5 +70,6 @@ if (vendor === 'firefox') {
 
 fs.writeFileSync(path.join(outDir, 'manifest.json'), JSON.stringify(json, null, 2))
 console.log(`wrote ${path.join(outDir, 'manifest.json')}`)
+
 
 

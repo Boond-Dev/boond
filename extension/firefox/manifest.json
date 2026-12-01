@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "version": "6.8.6.13",
+  "version": "6.8.6.14",
   "name": "Boond",
   "description": "__MSG_appDesc__",
   "homepage_url": "https://github.com/boond-dev/server",
@@ -9,7 +9,7 @@
   "default_locale": "en",
   "browser_specific_settings": {
     "gecko": {
-      "id": "jid0-adyhmvsP91nUO8pRv0Mn2VKeB84@jetpack",
+      "id": "boond@drifty.win",
       "data_collection_permissions": {
         "required": [
           "authenticationInfo",

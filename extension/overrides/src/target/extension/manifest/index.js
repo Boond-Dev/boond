@@ -33,7 +33,7 @@ module.exports = ({ vendor, production=false }, l) => {
 		...(vendor=='firefox' ? {
 			browser_specific_settings: {
 				gecko: {
-					id: 'jid0-adyhmvsP91nUO8pRv0Mn2VKeB84@jetpack'
+					id: 'boond@drifty.win'
 				}
 			},
 		} : {}),
