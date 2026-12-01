@@ -15,6 +15,7 @@ the entire library.
 
 | Pack | Searchable icons | Source | License |
 | --- | ---: | --- | --- |
+| Devicon | 2,762 | [devicon/devicon](https://github.com/devicon/devicon) | MIT |
 | Boxicons | 1,634 | [box-icons/boxicons](https://github.com/box-icons/boxicons) | CC BY 4.0 |
 | Material Icons | 10,610 | [google/material-design-icons](https://github.com/google/material-design-icons) | Apache 2.0 |
 | Font Awesome Free | 2,883 | [FortAwesome/Font-Awesome](https://github.com/FortAwesome/Font-Awesome) | CC BY 4.0 (icons) |

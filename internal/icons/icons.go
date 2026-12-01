@@ -216,15 +216,16 @@ func Asset(pack, key string) ([]byte, string, bool) {
 }
 
 var remoteBases = map[string]string{
-	"bx": "https://cdn.jsdelivr.net/npm/boxicons@2.1.4/svg/",
-	"md": "https://cdn.jsdelivr.net/npm/@material-design-icons/svg@0.14.15/",
-	"fa": "https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@7.3.1/svgs/",
-	"fe": "https://cdn.jsdelivr.net/npm/feather-icons@4.29.2/dist/icons/",
-	"io": "https://cdn.jsdelivr.net/npm/ionicons@8.1.1/dist/svg/",
-	"bi": "https://cdn.jsdelivr.net/npm/bootstrap-icons@1.13.2/icons/",
-	"ri": "https://cdn.jsdelivr.net/npm/remixicon@4.9.1/icons/",
-	"he": "https://cdn.jsdelivr.net/npm/heroicons@2.2.0/",
-	"cg": "https://cdn.jsdelivr.net/npm/css.gg@2.0.0/icons/svg/",
+	"dev": "https://cdn.jsdelivr.net/npm/devicon@2.18.0/icons/",
+	"bx":  "https://cdn.jsdelivr.net/npm/boxicons@2.1.4/svg/",
+	"md":  "https://cdn.jsdelivr.net/npm/@material-design-icons/svg@0.14.15/",
+	"fa":  "https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@7.3.1/svgs/",
+	"fe":  "https://cdn.jsdelivr.net/npm/feather-icons@4.29.2/dist/icons/",
+	"io":  "https://cdn.jsdelivr.net/npm/ionicons@8.1.1/dist/svg/",
+	"bi":  "https://cdn.jsdelivr.net/npm/bootstrap-icons@1.13.2/icons/",
+	"ri":  "https://cdn.jsdelivr.net/npm/remixicon@4.9.1/icons/",
+	"he":  "https://cdn.jsdelivr.net/npm/heroicons@2.2.0/",
+	"cg":  "https://cdn.jsdelivr.net/npm/css.gg@2.0.0/icons/svg/",
 }
 
 // RemoteURL returns the immutable jsDelivr URL for an icon whose SVG is not
