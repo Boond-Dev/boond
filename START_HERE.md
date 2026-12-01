@@ -8,6 +8,15 @@ This is **not** a wholesale fork of the Raindrop.io server. The server is a clea
 Go implementation; the web and extension clients are built from the upstream Raindrop
 client with a small maintained patch layer.
 
+## Try the hosted demo
+
+- **Web UI:** <https://web.200144.xyz>
+- **API:** <https://api.200144.xyz>
+- **Username:** `demo`
+- **Password:** `demodemo`
+
+This is a shared demo account; don't store private or sensitive data in it.
+
 ## Repository layout
 
 | Path | What it is |

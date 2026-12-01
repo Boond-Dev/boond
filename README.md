@@ -13,6 +13,18 @@ documented in [`docs/auth-security.md`](docs/auth-security.md).
 **Boond** (Hindi: *बूँद*, "drop") is a clean-room, self-hostable bookmark server,
 written in Go.
 
+## Live demo
+
+Try the hosted Boond instance:
+
+- **Web UI:** <https://web.200144.xyz>
+- **API:** <https://api.200144.xyz>
+- **Username:** `demo`
+- **Password:** `demodemo`
+
+The demo account is shared. Do not store private or sensitive bookmarks in it; the
+account may be reset or wiped without notice.
+
 The purpose of this repository is to specify the server precisely enough that:
 
 1. the core server can be implemented in Go without guessing at wire behaviour;
@@ -83,10 +95,9 @@ the Go binary. The full contract and reconstructed architecture live under
 
 ## Releases
 
-The latest release is [`v0.15.0`](https://github.com/boond-dev/server/releases/tag/v0.15.0), including the `6.8.6-b0.12` extensions and the `v0.15.0` server/web images.
-It includes the self-hosted server, web client, Firefox extension ZIP, and Chrome
-extension ZIP. Chrome is not published to the Chrome Web Store; use the ZIP from the
-release (load unpacked or repackage for your own distribution).
+The latest server and web images are **v0.16.2**. The extension bundles are currently
+`6.8.6-b0.12`; Chrome is not published to the Chrome Web Store, so use the ZIP from the
+release or load the unpacked build.
 
 ## Container images
 
