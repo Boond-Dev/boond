@@ -483,7 +483,7 @@ func (s *Server) runAdminBackup(u *domain.User, b *domain.Backup) {
 	case s.backupSlots <- struct{}{}:
 		defer func() { <-s.backupSlots }()
 	case <-ctx.Done():
-		_ = s.store.FinishBackup(ctx, u.ID, b.ID, 0, 0, 0, 0, "backup timed out")
+		_ = s.store.FinishBackup(context.Background(), u.ID, b.ID, 0, 0, 0, 0, "backup timed out")
 		return
 	}
 	if err := s.fillBackup(ctx, u, b); err != nil {
