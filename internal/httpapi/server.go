@@ -180,6 +180,7 @@ func (s *Server) apiRoutes(r chi.Router) {
 }
 
 func (s *Server) authRoutes(r chi.Router) {
+	r.Get("/config", s.authConfig)
 	r.Post("/email/signup", s.signup)
 	r.Post("/email/login", s.login)
 	r.Post("/email/lost", s.forgotPassword)

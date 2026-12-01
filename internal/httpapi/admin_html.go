@@ -5,7 +5,15 @@ const adminCSS = `
   --bg:#f6f7f9;--panel:#ffffff;--panel2:#f3f5f7;--panel3:#e9edf2;
   --border:#e3e6ea;--text:#1e2023;--muted:#6b7280;--accent:#0087ea;
   --accent2:#0073c7;--danger:#d93b30;--ok:#2f9e5f;--radius:10px;
+  --input:#ffffff;--overlay:rgba(16,24,40,.45);
   color-scheme:light;
+}
+[data-theme='night']{
+  --bg:hsl(228,3%,17%);--panel:hsl(228,3%,21%);--panel2:hsl(228,3%,24%);--panel3:hsl(228,3%,27%);
+  --border:hsl(228,3%,30%);--text:hsl(228,3%,90%);--muted:hsl(228,3%,62%);
+  --accent:hsl(40,52%,71%);--accent2:hsl(40,52%,78%);--danger:#FF6C5D;--ok:#55c98a;
+  --input:hsl(228,3%,15%);--overlay:rgba(0,0,0,.62);
+  color-scheme:dark;
 }
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%;background:var(--bg);color:var(--text);
@@ -14,7 +22,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 a{color:var(--accent2);text-decoration:none}
 .app{display:flex;min-height:100vh}
-.sidebar{width:228px;flex:0 0 228px;background:var(--panel);border-right:1px solid var(--border);box-shadow:1px 0 0 rgba(16,24,40,.02);
+.sidebar{width:228px;flex:0 0 228px;background:var(--panel);border-right:1px solid var(--border);box-shadow:1px 0 0 var(--border);
   padding:18px 12px;display:flex;flex-direction:column;gap:6px;position:sticky;top:0;height:100vh}
 .brand{display:flex;align-items:center;gap:10px;padding:6px 10px 20px;font-weight:700;font-size:16px;letter-spacing:.2px}
 .brand svg{width:26px;height:26px}
@@ -23,9 +31,12 @@ a{color:var(--accent2);text-decoration:none}
 .nav button{display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;border:0;border-radius:8px;
   background:transparent;color:var(--muted);text-align:left;font-weight:500}
 .nav button:hover{background:var(--panel2);color:var(--text)}
-.nav button.active{background:#eaf5ff;color:var(--accent)}
+.nav button.active{background:var(--panel3);color:var(--accent)}
 .nav svg{width:17px;height:17px;opacity:.85}
 .sidebar .spacer{flex:1}
+.theme-toggle{background:transparent;border:0;color:var(--muted);text-align:left;padding:8px 12px;border-radius:7px;font-size:12px}
+.theme-toggle:hover{background:var(--panel2);color:var(--text)}
+.login .theme-toggle{display:block;width:100%;text-align:center;margin-top:10px}
 .sidebar .who{color:var(--muted);font-size:12px;padding:10px 12px;border-top:1px solid var(--border)}
 .main{flex:1;min-width:0;padding:22px 28px 40px}
 .top{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:18px}
@@ -44,36 +55,36 @@ tr:last-child td{border-bottom:0}
 td.num{text-align:right;font-variant-numeric:tabular-nums}
 td.actions{text-align:right;white-space:nowrap}
 button.small{padding:5px 8px;font-size:12px;border-radius:6px}
-.badge.warn{background:#fff4e5;color:#9a5b00}
-.badge.bad{background:#fdeceb;color:#b42318}
+.badge.warn{background:var(--panel3);color:var(--muted)}
+.badge.bad{background:var(--panel3);color:var(--danger)}
 .muted-row td{color:var(--muted)}
-.backup-alert{color:#9a5b00;font-size:11px;margin-top:2px}
+.backup-alert{color:var(--danger);font-size:11px;margin-top:2px}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
 label.field{display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--muted)}
-input,select,textarea{background:#fff;border:1px solid var(--border);border-radius:7px;padding:9px 10px;
+input,select,textarea{background:var(--input);border:1px solid var(--border);border-radius:7px;padding:9px 10px;
   color:var(--text);outline:none;min-width:0}
 input:focus,select:focus,textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(0,135,234,.12);outline:none}
 button.primary{background:var(--accent);border:1px solid var(--accent);color:#fff;border-radius:7px;padding:9px 14px;font-weight:600}
 button.primary:hover{background:var(--accent2)}
 button.ghost{background:var(--panel2);border:1px solid var(--border);color:var(--text);border-radius:7px;padding:8px 12px}
 button.ghost:hover{border-color:#cfd4da;background:#f8fafc}
-button.danger{background:#fff;border:1px solid #f0c2be;color:#c4322a;border-radius:7px;padding:7px 10px}
-button.danger:hover{background:#fdf0ef}
+button.danger{background:var(--input);border:1px solid var(--danger);color:var(--danger);border-radius:7px;padding:7px 10px}
+button.danger:hover{background:var(--panel2)}
 table{width:100%;border-collapse:collapse}
 th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--border);vertical-align:middle}
 th{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);font-weight:600}
 tr:last-child td{border-bottom:0}
 .badge{display:inline-flex;align-items:center;padding:2px 7px;border-radius:999px;background:var(--panel3);color:var(--muted);font-size:11px}
-.badge.admin{background:#e7f2ff;color:#006bbd}
-.badge.ok{background:#e8f7ee;color:#1f7a46}
-.badge.bad{background:#fdeceb;color:#b42318}
+.badge.admin{background:var(--panel3);color:var(--accent)}
+.badge.ok{background:var(--panel3);color:var(--ok)}
+.badge.bad{background:var(--panel3);color:var(--danger)}
 .empty{padding:26px;text-align:center;color:var(--muted);border:1px dashed var(--border);border-radius:8px}
 .hint{font-size:12px;color:var(--muted)}
-.toast{position:fixed;right:22px;bottom:22px;background:#fff;border:1px solid var(--border);
-  padding:10px 14px;border-radius:8px;box-shadow:0 12px 32px rgba(16,24,40,.18);display:none;max-width:360px}
+.toast{position:fixed;right:22px;bottom:22px;background:var(--panel);border:1px solid var(--border);
+  padding:10px 14px;border-radius:8px;box-shadow:0 12px 32px var(--overlay);display:none;max-width:360px}
 .toast.show{display:block}
-.modal{position:fixed;inset:0;background:rgba(16,24,40,.45);display:none;align-items:center;justify-content:center;padding:20px;z-index:20}
+.modal{position:fixed;inset:0;background:var(--overlay);display:none;align-items:center;justify-content:center;padding:20px;z-index:20}
 .modal.show{display:flex}
 .modal .card{background:var(--panel);border:1px solid var(--border);border-radius:12px;width:520px;max-width:100%;padding:20px}
 .modal .card h2{margin-bottom:14px}
@@ -81,19 +92,21 @@ tr:last-child td{border-bottom:0}
 .setting{display:grid;grid-template-columns:minmax(220px,1fr) minmax(180px,1.3fr);gap:12px;align-items:center;
   padding:9px 0;border-bottom:1px solid var(--border)}
 .setting:last-child{border-bottom:0}
-.setting code{font-size:12px;color:#0b5f9e;background:#f3f8fc;border-radius:4px;padding:1px 4px;word-break:break-all}
+.setting code{font-size:12px;color:var(--accent);background:var(--panel2);border-radius:4px;padding:1px 4px;word-break:break-all}
 .login{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}
-.login .card{width:380px;max-width:100%;background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:26px;box-shadow:0 12px 32px rgba(16,24,40,.10)}
+.login .card{width:380px;max-width:100%;background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:26px;box-shadow:0 12px 32px var(--overlay)}
 .login .brand{padding:0 0 18px}
 .login .field{margin-bottom:12px}
-.error{color:#b42318;background:#fdeceb;border:1px solid #f0c2be;padding:8px 10px;border-radius:7px;margin-bottom:12px}
+.error{color:var(--danger);background:var(--panel2);border:1px solid var(--danger);padding:8px 10px;border-radius:7px;margin-bottom:12px}
+[data-theme='night'] button.primary{color:#1e2023}
+[data-theme='night'] .modal .card,[data-theme='night'] .login .card{box-shadow:0 12px 32px rgba(0,0,0,.45)}
 @media(max-width:760px){.app{display:block}.sidebar{width:auto;height:auto;position:static;flex-direction:row;align-items:center;overflow:auto}
  .brand{padding:0 10px}.nav{flex-direction:row}.sidebar .spacer,.sidebar .who{display:none}.main{padding:16px}}
 `
 
 const adminPanelHTML = `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Boond Admin</title><style>` + adminCSS + `</style></head>
+<html lang="en" data-theme="night"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Boond Admin</title><script>try{document.documentElement.dataset.theme=localStorage.getItem("boond-admin-theme")||"night"}catch(e){document.documentElement.dataset.theme="night"}</script><style>` + adminCSS + `</style></head>
 <body>
 <div class="app">
   <aside class="sidebar">
@@ -105,6 +118,7 @@ const adminPanelHTML = `<!doctype html>
       <button data-tab="database">Database</button>
     </nav>
     <div class="spacer"></div>
+    <button class="theme-toggle" id="theme-toggle" type="button">☀︎ Light mode</button>
     <div class="who">Signed in as <strong>__ADMIN_USER__</strong></div>
     <a href="/admin/logout" style="padding:9px 12px;color:var(--muted)">Sign out</a>
   </aside>
@@ -191,6 +205,9 @@ const adminPanelHTML = `<!doctype html>
 (function(){
   var state={tab:'users',users:[],settings:[],backups:[],backupUsers:[],backupTotals:{},selected:{},selectedUsers:{},editing:null};
   var $=function(id){return document.getElementById(id)};
+  function syncTheme(){var dark=document.documentElement.dataset.theme==='night';var b=$('theme-toggle');if(b)b.textContent=dark?'☀︎ Light mode':'☾ Dark mode'}
+  syncTheme();
+  if($('theme-toggle'))$('theme-toggle').onclick=function(){var next=document.documentElement.dataset.theme==='night'?'day':'night';document.documentElement.dataset.theme=next;try{localStorage.setItem('boond-admin-theme',next)}catch(e){};syncTheme()};
   function toast(msg,bad){var t=$('toast');t.textContent=msg;t.className='toast show';t.style.borderColor=bad?'#5b2b2b':'#2f5d3a';setTimeout(function(){t.className='toast'},3200)}
   function api(method,path,body){return fetch('/admin/api/'+path,{method:method,headers:{'Content-Type':'application/json'},credentials:'same-origin',body:body?JSON.stringify(body):undefined}).then(function(r){return r.text().then(function(t){var d={};try{d=JSON.parse(t)}catch(e){d={errorMessage:t}}if(!r.ok)throw new Error(d.errorMessage||d.error||('HTTP '+r.status));return d})})}
   function esc(v){return v==null?'':String(v)}
@@ -228,7 +245,7 @@ const adminPanelHTML = `<!doctype html>
 </body></html>`
 
 const adminLoginHTML = `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Boond Admin — Sign in</title><style>` + adminCSS + `</style></head>
+<html lang="en" data-theme="night"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Boond Admin — Sign in</title><script>try{document.documentElement.dataset.theme=localStorage.getItem("boond-admin-theme")||"night"}catch(e){document.documentElement.dataset.theme="night"}</script><style>` + adminCSS + `</style></head>
 <body><div class="login"><div class="card">
   <div class="brand"><svg viewBox="0 0 32 32" fill="none"><path d="M16 3.5c4.8 6.2 8.5 10.4 8.5 15A8.5 8.5 0 0 1 16 27a8.5 8.5 0 0 1-8.5-8.5c0-4.6 3.7-8.8 8.5-15Z" fill="#0087ea"/><path d="M16 8.5c3 4 5.3 6.9 5.3 10a5.3 5.3 0 0 1-10.6 0c0-3.1 2.3-6 5.3-10Z" fill="#7cc7ff"/></svg><div>Boond<small>Admin console</small></div></div>
   <div id="err" class="error" style="display:none">Invalid administrator credentials.</div>
@@ -237,6 +254,8 @@ const adminLoginHTML = `<!doctype html>
     <label class="field">Password<input name="password" type="password" autocomplete="current-password" required></label>
     <button class="primary" type="submit" style="width:100%;margin-top:14px">Sign in</button>
   </form>
+  <button class="theme-toggle" id="theme-toggle" type="button">☀︎ Light mode</button>
 </div></div>
+<script>(function(){var t=document.getElementById("theme-toggle");if(t){function s(){var d=document.documentElement.dataset.theme==="night";t.textContent=d?"☀︎ Light mode":"☾ Dark mode"}s();t.onclick=function(){var n=document.documentElement.dataset.theme==="night"?"day":"night";document.documentElement.dataset.theme=n;try{localStorage.setItem("boond-admin-theme",n)}catch(e){}s()}}})();</script>
 <script>(function(){var q=new URLSearchParams(location.search),e=q.get('error');if(!e)return;var el=document.getElementById('err');if(e==='notadmin')el.textContent='That session is not an administrator. Sign in with an admin account.';else if(e==='tfa')el.textContent='This admin has 2FA enabled. Sign in through the main app first, then open /admin.';el.style.display='block'})();</script>
 </body></html>`

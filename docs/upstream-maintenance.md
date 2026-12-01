@@ -46,7 +46,7 @@ small, known set of files instead of a giant merge.
 | `src/co/picker/icon/*` | `web/overrides/...` and `extension/overrides/...` | Searchable collection icon picker backed by the Boond catalog. |
 | `src/routes/settings/backups/*` | `web/overrides/...` | Personal S3 destination form and Upload/Remove S3 actions. |
 | `src/co/user/profile/menu.js` | `web/overrides/...` and `extension/overrides/...` | Boond profile menu: settings, latest-release extension link, logout; no download/blog/help items. |
-| `src/routes/account/tfa/login.js` | `web/overrides/...` and `extension/overrides/...` | TFA login accepts recovery codes as well as six-digit TOTP codes. |
+| `src/routes/account/tfa/login.js` | `web/overrides/...` and `extension/overrides/...` | TFA login accepts recovery codes as well as six-digit TOTP codes. |\n| `src/routes/account/login/index.js` | `web/overrides/...` and `extension/overrides/...` | Hides the register link when the server has registration closed. |\n| `src/routes/account/signup/index.js` | `web/overrides/...` and `extension/overrides/...` | Reflects open/closed/invite signup policy and collects the invite code. |\n| `src/data/sagas/user.js` | `web/overrides/...` and `extension/overrides/...` | Passes the invite code through the signup request. |
 | `src/config/links.js` | `web/overrides/...` and `extension/overrides/...` | Extension/download links point at the latest Boond release. |
 | `src/routes/extension/clipper/header.js` | `extension/overrides/...` | Opens the web Backups settings; removes the upstream AI action. |
 | `src/target/extension/manifest/index.js` | upstream (not edited) | Manifest fields are post-processed by `extension/scripts/build-manifest.cjs`. |
@@ -196,3 +196,4 @@ server API. The API contract is documented in `docs/api-reference.md`.
 
 If upstream adds a required client feature, add a server endpoint and a focused
 override. Do not pull in upstream AI, billing, or hosted-service dependencies.
+

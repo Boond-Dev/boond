@@ -118,6 +118,22 @@ func (s *Server) loginFailure(w http.ResponseWriter, r *http.Request, redirect, 
 	s.fail(w, r, domain.Unauthorized(message))
 }
 
+// authConfig is public so the login/signup screens can reflect the server's
+// registration policy without attempting a signup to discover it.
+func (s *Server) authConfig(w http.ResponseWriter, r *http.Request) {
+	mode := s.cfg.SignupMode
+	if mode == "" {
+		mode = "closed"
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"result":         true,
+		"signup":         mode,
+		"signupEnabled":  mode != "closed",
+		"inviteRequired": mode == "invite",
+		"passwordMin":    8,
+	})
+}
+
 func (s *Server) signup(w http.ResponseWriter, r *http.Request) {
 	var req signupRequest
 	if err := decodeJSON(r, &req); err != nil {
