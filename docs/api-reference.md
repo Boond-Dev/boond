@@ -1078,7 +1078,7 @@ The admin console is bundled at `/admin` and uses the normal session cookie with
 | PUT | `/admin/api/users/{id}` | Edit user/password/admin flag |
 | DELETE | `/admin/api/users/{id}` | Soft-delete user |
 | GET/PUT | `/admin/api/settings` | Read/save persisted env overrides |
-| GET | `/admin/api/backups` | List backups |
+| GET | `/admin/api/backups` | List backups, per-user coverage, totals |\n| POST | `/admin/api/backups` | Queue a backup for `userId`, `userIds`, or all users |\n| DELETE | `/admin/api/backups` | Batch-delete archives by `ids` |
 | GET | `/admin/api/backups/{id}/download` | Download ZIP |
 | DELETE | `/admin/api/backups/{id}` | Delete local/S3 backup |
 | GET | `/admin/api/dump` | Stream a `pg_dump` SQL archive |
@@ -1102,3 +1102,4 @@ Non-admin sessions are redirected to `/admin/login`; admin APIs return 401.
 | Share | yes | no emails/invalid role | no auth | not owner/limit | collection missing | already shared | — | — |
 | Upload | yes | no file/invalid | no auth | no write | collection missing | — | size | — |
 | Export | yes | bad format | no auth | no read | unknown | — | too big | — |
+

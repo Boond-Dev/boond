@@ -41,7 +41,7 @@ Users tab; usernames such as `admin`, `root`, and `support` are reserved for sig
   (SMTP password, S3 keys, etc.) are AES-GCM encrypted at rest and are never returned
   by the API; the UI sends only changed keys. The database URL, JWT secret, and
   admin password are deliberately not editable there.
-- **Backups** — list, download, and delete local and S3-backed backup archives.
+- **Backups** — a backup manager with per-user coverage (current bookmark count vs. latest backup), archive history, item/collection/highlight counts, sizes, destinations, errors, immediate per-user or bulk backup runs, and batch deletion of local/S3 archives.
   The operator `BOOND_S3_*` destination is the default; each user may instead set a
   personal S3 destination from the web Backups screen. Personal secrets are encrypted
   and scoped to that account, and user endpoints are public-address-only unless
@@ -64,3 +64,4 @@ line. Admin dump, settings changes, user changes, and backup downloads are writt
 - Deleting the current admin account or removing your own admin role is rejected.
 - `settings` values may include SMTP/S3 secrets and are readable by database
   administrators; secure the database accordingly.
+

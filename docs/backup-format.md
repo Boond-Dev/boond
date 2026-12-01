@@ -81,4 +81,5 @@ remain useful for interoperability with Raindrop and other bookmark managers.
 - `DATA-IMPORTANT`
 - `DATA-NOTE`
 
-The bookmark description is written as `<DD>`, matching Raindrop's export format.
+The bookmark description is written as `<DD>`, matching Raindrop's export format.\nThe HTML importer restores `ADD_DATE` into each bookmark's created time, so sorting by creation date survives HTML as well as CSV/JSON round trips.
+
