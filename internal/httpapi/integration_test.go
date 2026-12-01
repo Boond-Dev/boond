@@ -261,6 +261,28 @@ func TestIntegrationHTTPAdminPanel(t *testing.T) {
 	if len(list["items"].([]any)) != 1 {
 		t.Fatalf("admin users=%+v", list)
 	}
+	backups := c.do("GET", "/admin/api/backups", nil, http.StatusOK)
+	if backups["users"] == nil || backups["totals"] == nil {
+		t.Fatalf("admin backup overview=%+v", backups)
+	}
+	trigger := c.do("POST", "/admin/api/backups", map[string]any{"userId": u.ID}, http.StatusAccepted)
+	jobs, _ := trigger["jobs"].([]any)
+	if len(jobs) != 1 {
+		t.Fatalf("admin backup trigger=%+v", trigger)
+	}
+	ready := false
+	for i := 0; i < 40 && !ready; i++ {
+		time.Sleep(50 * time.Millisecond)
+		list := c.do("GET", "/admin/api/backups", nil, http.StatusOK)
+		for _, raw := range list["items"].([]any) {
+			if item, ok := raw.(map[string]any); ok && item["status"] == "ready" {
+				ready = true
+			}
+		}
+	}
+	if !ready {
+		t.Fatal("admin-triggered backup did not become ready")
+	}
 }
 
 func TestIntegrationHTTPSharingPublic(t *testing.T) {
@@ -641,6 +663,10 @@ func TestIntegrationHTTPExportBackup(t *testing.T) {
 	if len(list["items"].([]any)) != 1 {
 		t.Fatalf("backups=%+v", list)
 	}
+	ready := list["items"].([]any)[0].(map[string]any)
+	if ready["items"].(float64) != 1 || ready["collections"].(float64) != 1 {
+		t.Fatalf("backup coverage=%+v", ready)
+	}
 	req, _ := http.NewRequest(http.MethodGet, ts.URL+"/v1/backup/"+jobID+".html", nil)
 	res, err := c.http.Do(req)
 	if err != nil {
@@ -683,6 +709,14 @@ func TestIntegrationHTTPExportBackup(t *testing.T) {
 	}
 	if manifest["schema"] != backupSchema || manifest["checksum"] == "" {
 		t.Fatalf("backup manifest=%v", manifest)
+	}
+	manifestItems, _ := manifest["raindrops"].([]any)
+	if len(manifestItems) != 1 {
+		t.Fatalf("backup items=%v", manifest["raindrops"])
+	}
+	first, _ := manifestItems[0].(map[string]any)
+	if first["created"] == nil || first["created"] == "" {
+		t.Fatalf("backup lost bookmark created time: %+v", first)
 	}
 	if got := len(manifest["raindrops"].([]any)); got != 1 {
 		t.Fatalf("backup raindrops=%d", got)

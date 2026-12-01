@@ -20,6 +20,15 @@ const raindropColumns = `r.id, r.owner_id, r.creator_id, r.collection_id,
 	r.cache_created_at, r.file_json, r.order_index, r.reminder_at, r.created_at,
 	r.updated_at, coalesce(cu.full_name,''), r.deleted_at`
 
+// CountLiveRaindrops returns the number of non-trashed bookmarks owned by a
+// user. It is used by the backup worker to detect a stale empty backup.
+func (s *Store) CountLiveRaindrops(ctx context.Context, userID int64) (int, error) {
+	var n int
+	err := s.DB.QueryRow(ctx, `SELECT count(*) FROM raindrops
+		WHERE owner_id=$1 AND deleted_at IS NULL AND collection_id <> -99`, userID).Scan(&n)
+	return n, err
+}
+
 func (s *Store) ListRaindrops(ctx context.Context, userID, collectionID int64, search, sort string, page, perpage int, nested bool) ([]*domain.Raindrop, int, error) {
 	if perpage <= 0 {
 		perpage = 25

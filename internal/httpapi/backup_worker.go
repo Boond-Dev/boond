@@ -61,7 +61,17 @@ func (s *Server) autoBackupSweep(ctx context.Context) {
 		}
 		latest, err := s.store.LatestBackup(ctx, id)
 		if err == nil && latest.Status == "ready" && time.Since(latest.Created.Time) < s.cfg.BackupInterval {
-			continue
+			// Never let an empty/stale backup suppress a backup for a user who
+			// now has bookmarks (for example, data imported after the last run).
+			if latest.Items == 0 {
+				if n, countErr := s.store.CountLiveRaindrops(ctx, id); countErr == nil && n > 0 {
+					s.log.Info("automatic backup: refreshing empty backup", "user_id", id, "bookmarks", n)
+				} else {
+					continue
+				}
+			} else {
+				continue
+			}
 		}
 		b, err := s.createBackup(ctx, user)
 		if err != nil {

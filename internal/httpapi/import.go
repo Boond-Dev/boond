@@ -250,6 +250,9 @@ func parseNetscape(data []byte) (*importNode, error) {
 				b.Cover = attr(tok, "data-cover")
 				b.Note = attr(tok, "data-note")
 				b.Important = strings.EqualFold(attr(tok, "data-important"), "true")
+				if v := attr(tok, "add_date"); v != "" {
+					b.Created = unixToRFC(v)
+				}
 				if v := attr(tok, "last_modified"); v != "" {
 					b.LastUpdate = unixToRFC(v)
 				}

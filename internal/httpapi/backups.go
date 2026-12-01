@@ -112,7 +112,7 @@ func (s *Server) createBackup(ctx context.Context, u *domain.User) (*domain.Back
 
 func (s *Server) fillBackup(ctx context.Context, u *domain.User, b *domain.Backup) error {
 	fail := func(err error) error {
-		_ = s.store.FinishBackup(ctx, u.ID, b.ID, 0, err.Error())
+		_ = s.store.FinishBackup(ctx, u.ID, b.ID, 0, 0, 0, 0, err.Error())
 		return err
 	}
 	items, err := s.store.ExportRaindrops(ctx, u.ID, 0, "", "sort", nil)
@@ -155,7 +155,11 @@ func (s *Server) fillBackup(ctx context.Context, u *domain.User, b *domain.Backu
 		}
 		total += n
 	}
-	if err := s.store.FinishBackup(ctx, u.ID, b.ID, total, ""); err != nil {
+	highlights := 0
+	for _, item := range items {
+		highlights += len(item.Highlights)
+	}
+	if err := s.store.FinishBackup(ctx, u.ID, b.ID, total, len(items), len(collections), highlights, ""); err != nil {
 		return err
 	}
 	if client, destination, err := s.s3ForUser(ctx, u.ID); err != nil {

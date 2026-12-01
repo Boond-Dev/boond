@@ -274,6 +274,9 @@ type Backup struct {
 	Error       string   `json:"error,omitempty"`
 	Destination string   `json:"destination,omitempty"`
 	RemoteError string   `json:"remoteError,omitempty"`
+	Items       int      `json:"items"`
+	Collections int      `json:"collections"`
+	Highlights  int      `json:"highlights"`
 }
 
 // UserS3Backup is a per-user S3-compatible backup destination. SecretKey is

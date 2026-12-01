@@ -61,6 +61,11 @@ func TestExportHTMLNestedRoundTrip(t *testing.T) {
 	if bm.Excerpt != "description" || bm.Note != "private note" || bm.Cover != "https://example.com/cover.jpg" || !bm.Important {
 		t.Fatalf("bookmark metadata=%#v", bm)
 	}
+	createdAt := normalizeImportTime(bm.Created)
+	parsed, err := time.Parse(time.RFC3339, createdAt)
+	if err != nil || !parsed.Equal(created.Time) {
+		t.Fatalf("bookmark created time lost: %q / %v", bm.Created, createdAt)
+	}
 	if ent.Folders[1].Title != "Empty collection" || len(ent.Folders[1].Bookmarks) != 0 {
 		t.Fatalf("empty collection lost: %#v", ent.Folders[1])
 	}

@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -32,6 +33,8 @@ func (s *Server) adminRoutes(r chi.Router) {
 	r.Get("/api/settings", s.adminGetSettings)
 	r.Put("/api/settings", s.adminSaveSettings)
 	r.Get("/api/backups", s.adminListBackups)
+	r.Post("/api/backups", s.adminTriggerBackups)
+	r.Delete("/api/backups", s.adminBatchDeleteBackups)
 	r.Get("/api/backups/{id}/download", s.adminDownloadBackup)
 	r.Delete("/api/backups/{id}", s.adminDeleteBackup)
 	r.Get("/api/dump", s.adminDump)
@@ -390,7 +393,144 @@ func (s *Server) adminListBackups(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"result": true, "items": items})
+	users, err := s.store.AdminBackupOverview(r.Context())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	var totalSize int64
+	for _, b := range items {
+		if size, ok := b["size"].(int64); ok {
+			totalSize += size
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"result": true, "items": items, "users": users,
+		"totals": map[string]any{"backups": len(items), "users": len(users), "size": totalSize},
+	})
+}
+
+func (s *Server) adminTriggerBackups(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.requireAdmin(w, r); !ok {
+		return
+	}
+	var req struct {
+		UserID  *int64  `json:"userId"`
+		UserIDs []int64 `json:"userIds"`
+		All     bool    `json:"all"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		s.fail(w, r, domain.Validation("body", "invalid JSON body"))
+		return
+	}
+	ids := append([]int64(nil), req.UserIDs...)
+	if req.UserID != nil {
+		ids = append(ids, *req.UserID)
+	}
+	if req.All {
+		all, err := s.store.ListUserIDs(r.Context())
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		ids = all
+	}
+	seen := map[int64]bool{}
+	ids = func() []int64 {
+		out := make([]int64, 0, len(ids))
+		for _, id := range ids {
+			if id > 0 && !seen[id] {
+				seen[id] = true
+				out = append(out, id)
+			}
+		}
+		return out
+	}()
+	if len(ids) == 0 {
+		s.fail(w, r, domain.Validation("userIds", "choose at least one user"))
+		return
+	}
+	if len(ids) > 100 {
+		s.fail(w, r, domain.Validation("userIds", "at most 100 users per request"))
+		return
+	}
+	if s.blobs == nil {
+		s.fail(w, r, domain.Internal(errors.New("storage is not configured")))
+		return
+	}
+	jobs := []map[string]any{}
+	for _, id := range ids {
+		u, err := s.store.GetUserByID(r.Context(), id)
+		if err != nil {
+			continue
+		}
+		b, err := s.createBackupRecord(r.Context(), u)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		jobs = append(jobs, map[string]any{"userId": id, "username": u.Name, "backupId": b.ID})
+		go s.runAdminBackup(u, b)
+	}
+	s.audit(r, "admin.backup.trigger", "", map[string]any{"users": len(jobs)})
+	writeJSON(w, http.StatusAccepted, map[string]any{"result": true, "jobs": jobs})
+}
+
+func (s *Server) runAdminBackup(u *domain.User, b *domain.Backup) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+	defer cancel()
+	select {
+	case s.backupSlots <- struct{}{}:
+		defer func() { <-s.backupSlots }()
+	case <-ctx.Done():
+		_ = s.store.FinishBackup(ctx, u.ID, b.ID, 0, 0, 0, 0, "backup timed out")
+		return
+	}
+	if err := s.fillBackup(ctx, u, b); err != nil {
+		s.log.Error("admin backup failed", "user_id", u.ID, "backup_id", b.ID, "error", err)
+	}
+}
+
+func (s *Server) adminBatchDeleteBackups(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.requireAdmin(w, r); !ok {
+		return
+	}
+	var req struct {
+		IDs []string `json:"ids"`
+	}
+	if err := decodeJSON(r, &req); err != nil || len(req.IDs) == 0 || len(req.IDs) > 100 {
+		s.fail(w, r, domain.Validation("ids", "choose 1–100 backups"))
+		return
+	}
+	deleted, failed := 0, 0
+	for _, id := range req.IDs {
+		if !backupIDRe.MatchString(id) {
+			failed++
+			continue
+		}
+		b, userID, err := s.store.AdminBackup(r.Context(), id)
+		if err != nil {
+			failed++
+			continue
+		}
+		if _, err := s.store.AdminDeleteBackup(r.Context(), id); err != nil {
+			failed++
+			continue
+		}
+		if s.blobs != nil {
+			for _, ext := range []string{"html", "csv", "zip"} {
+				_ = s.blobs.Delete(fmt.Sprintf("backups/%d/%s/backup.%s", userID, id, ext))
+			}
+		}
+		if b.Destination != "" && b.Destination != "local" {
+			if client, err := s.s3ForBackupDestination(r.Context(), userID, b.Destination); err == nil && client != nil {
+				_ = client.DeleteBackup(r.Context(), userID, id)
+			}
+		}
+		deleted++
+	}
+	s.audit(r, "admin.backup.batch_delete", "", map[string]any{"deleted": deleted})
+	writeJSON(w, http.StatusOK, map[string]any{"result": true, "deleted": deleted, "failed": failed})
 }
 
 func (s *Server) adminDownloadBackup(w http.ResponseWriter, r *http.Request) {
