@@ -16,7 +16,8 @@ export default {
         import: `${APP_BASE_URL}/settings/import`
     },
     
-    download: 'https://raindrop.io/download',
+    download: 'https://github.com/Boond-Dev/server/releases/latest',
+    browserExtension: 'https://github.com/Boond-Dev/server/releases/latest',
     blog: 'https://blog.raindrop.io',
     home: 'https://raindrop.io',
 

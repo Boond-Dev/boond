@@ -131,7 +131,10 @@ func (s *Server) tfaSetup(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" && site != "none" {
+	// The app and API commonly live on different subdomains (same-site), and
+	// browser extensions are cross-site but explicitly allowlisted. Only reject
+	// a genuinely cross-site request whose Origin is not configured.
+	if site := r.Header.Get("Sec-Fetch-Site"); site == "cross-site" && !s.originAllowed(r.Header.Get("Origin")) {
 		s.fail(w, r, domain.Forbidden("cross-site 2FA setup is not allowed"))
 		return
 	}

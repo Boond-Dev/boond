@@ -398,6 +398,19 @@ func TestIntegrationHTTPTFAAndJWT(t *testing.T) {
 	c.do("POST", "/v1/auth/email/login", map[string]any{"email": "tfauser", "password": "password123"}, http.StatusOK)
 	setup := c.do("GET", "/v1/user/tfa", nil, http.StatusOK)
 	secret := setup["secret"].(string)
+
+	// App and API on different subdomains produce Sec-Fetch-Site: same-site.
+	tfaReq, _ := http.NewRequest(http.MethodGet, ts.URL+"/v1/user/tfa", nil)
+	tfaReq.Header.Set("Origin", "http://localhost:8080")
+	tfaReq.Header.Set("Sec-Fetch-Site", "same-site")
+	tfaRes, err := c.http.Do(tfaReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tfaRes.Body.Close()
+	if tfaRes.StatusCode != http.StatusOK {
+		t.Fatalf("same-site 2FA setup status=%d", tfaRes.StatusCode)
+	}
 	code, err := totp.GenerateCode(secret, time.Now())
 	if err != nil {
 		t.Fatal(err)
@@ -412,6 +425,24 @@ func TestIntegrationHTTPTFAAndJWT(t *testing.T) {
 	}
 
 	c.do("GET", "/v1/auth/logout?no_redirect=1", nil, http.StatusOK)
+
+	// Browser/form login must land on the SPA route the TFA screen actually uses.
+	formReq, _ := http.NewRequest(http.MethodPost, ts.URL+"/v1/auth/email/login",
+		strings.NewReader(url.Values{"email": {"tfauser"}, "password": {"password123"}}.Encode()))
+	formReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	formClient := &http.Client{Jar: c.http.Jar, CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}}
+	formRes, err := formClient.Do(formReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	formRes.Body.Close()
+	tfaLoc := formRes.Header.Get("Location")
+	if formRes.StatusCode != http.StatusSeeOther || !strings.Contains(tfaLoc, "/account/tfa/login/") {
+		t.Fatalf("tfa form redirect status=%d location=%q", formRes.StatusCode, tfaLoc)
+	}
+
 	login := c.do("POST", "/v1/auth/email/login", map[string]any{"email": "tfauser", "password": "password123"}, http.StatusOK)
 	challenge, _ := login["tfa"].(string)
 	if challenge == "" {

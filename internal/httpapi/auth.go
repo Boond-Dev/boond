@@ -88,7 +88,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if s.isForm(r) {
-			http.Redirect(w, r, strings.TrimRight(s.cfg.AppURL.String(), "/")+"/account/tfa?challenge="+url.QueryEscape(token), http.StatusSeeOther)
+			http.Redirect(w, r, strings.TrimRight(s.cfg.AppURL.String(), "/")+"/account/tfa/login/"+url.PathEscape(token), http.StatusSeeOther)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"result": true, "tfa": token})
