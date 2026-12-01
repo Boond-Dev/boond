@@ -734,3 +734,63 @@ func TestIntegrationDeleteCollectionTrashesItems(t *testing.T) {
 }
 
 func strptr(s string) *string { return &s }
+
+func TestIntegrationRewriteMediaURLs(t *testing.T) {
+	st := testStore(t)
+	ctx := context.Background()
+	u, err := st.CreateUser(ctx, "mediauser", "media@example.com", "Media", "", 100<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := st.CreateCollection(ctx, u.ID, domain.CollectionInput{Title: strptr("Media")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	item, err := st.CreateRaindrop(ctx, u.ID, domain.RaindropInput{
+		Link: strptr("https://example.com/media"), Title: strptr("Media"),
+		CollectionID: &c.ID,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldBase := "https://boond.003274.xyz/media"
+	if _, err := st.SetCollectionCover(ctx, u.ID, c.ID, oldBase+"/covers/collection/"+fmt.Sprint(u.ID)+"/"+fmt.Sprint(c.ID)+"/old.png"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.SetRaindropCover(ctx, u.ID, item.ID, oldBase+"/covers/raindrop/"+fmt.Sprint(u.ID)+"/"+fmt.Sprint(item.ID)+"/old.png"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.DB.Exec(ctx, `UPDATE users SET avatar=$1 WHERE id=$2`, oldBase+"/avatars/"+fmt.Sprint(u.ID)+"/old.png", u.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	n, err := st.RewriteMediaURLs(ctx, "https://api.200144.xyz/media")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n < 3 {
+		t.Fatalf("rewrote %d rows, want at least 3", n)
+	}
+
+	c2, err := st.GetCollection(ctx, u.ID, c.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(c2.Cover) != 1 || c2.Cover[0] != "https://api.200144.xyz/media/covers/collection/"+fmt.Sprint(u.ID)+"/"+fmt.Sprint(c.ID)+"/old.png" {
+		t.Fatalf("collection cover=%v", c2.Cover)
+	}
+	item2, err := st.GetRaindrop(ctx, u.ID, item.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if item2.Cover != "https://api.200144.xyz/media/covers/raindrop/"+fmt.Sprint(u.ID)+"/"+fmt.Sprint(item.ID)+"/old.png" {
+		t.Fatalf("raindrop cover=%q", item2.Cover)
+	}
+	var avatar string
+	if err := st.DB.QueryRow(ctx, `SELECT avatar FROM users WHERE id=$1`, u.ID).Scan(&avatar); err != nil {
+		t.Fatal(err)
+	}
+	if avatar != "https://api.200144.xyz/media/avatars/"+fmt.Sprint(u.ID)+"/old.png" {
+		t.Fatalf("avatar=%q", avatar)
+	}
+}

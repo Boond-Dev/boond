@@ -47,6 +47,14 @@ User endpoints must use HTTPS unless `BOOND_USER_S3_ALLOW_PRIVATE=true`; the S3
 client resolves and dials only public addresses unless that flag is enabled. This
 prevents a user-configured endpoint from becoming an SSRF primitive.
 
+## Media URL migration on startup
+
+When the server starts it rewrites absolute `/media/...` URLs left behind by an
+earlier deployment host (for example old collection covers, raindrop covers, user
+avatars, and media arrays) to the current `BOOND_MEDIA_URL` origin. The rewrite is
+idempotent and only touches URLs whose path contains `/media/`. This runs after
+migrations and before the HTTP server starts serving.
+
 ## Automatic and S3 backups
 
 `BOOND_AUTO_BACKUP=true` runs a per-user backup sweep using
@@ -82,4 +90,5 @@ remain useful for interoperability with Raindrop and other bookmark managers.
 - `DATA-NOTE`
 
 The bookmark description is written as `<DD>`, matching Raindrop's export format.\nThe HTML importer restores `ADD_DATE` into each bookmark's created time, so sorting by creation date survives HTML as well as CSV/JSON round trips.
+
 

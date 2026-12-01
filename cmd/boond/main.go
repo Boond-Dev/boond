@@ -124,6 +124,11 @@ func run() error {
 		if err := ensureAdmin(context.Background(), st, cfg, log); err != nil {
 			return err
 		}
+		if n, err := st.RewriteMediaURLs(context.Background(), cfg.MediaURL.String()); err != nil {
+			log.Warn("media URL rewrite failed", "error", err)
+		} else if n > 0 {
+			log.Info("rewrote legacy media URLs", "rows", n, "base", cfg.MediaURL.String())
+		}
 		go reminderLoop(context.Background(), st, log)
 		go purgeLoop(context.Background(), st, log, cfg.StoragePath)
 		go cleanupLoop(context.Background(), st, log)
