@@ -572,12 +572,13 @@ changes yet (use user creation time / initial version).
 - `GET /collections/covers` → featured icons. Boond returns its Icons8 Flat Color
   defaults with absolute `png` URLs.
 - `GET /collections/covers/{text}` → search the local icon packs by title/tag,
-  including the Icons8 subset. The web app calls `collections/covers/<encoded>`; an
-  empty search produces a trailing slash (`app:src/data/sagas/covers.js#L19`), so
-  register both `/collections/covers` and `/collections/covers/` and treat the empty
-  text as "featured".
-- Font-pack icons carry `pack`/`glyph`; Icons8 icons carry an absolute `png` URL
-  pointing at the anonymous, immutable `/v1/icons/cover/i8/{key}` asset endpoint.
+  including Icons8, Boxicons, Material Icons, Font Awesome, Feather, Ionicons,
+  Bootstrap Icons, Remix Icon, Heroicons, and css.gg subsets. The web app calls
+  `collections/covers/<encoded>`; an empty search produces a trailing slash
+  (`app:src/data/sagas/covers.js#L19`), so register both `/collections/covers` and
+  `/collections/covers/` and treat the empty text as "featured".
+- Font-pack icons carry `pack`/`glyph`; SVG-pack icons carry an absolute `png` URL
+  pointing at the anonymous, immutable `/v1/icons/cover/{pack}/{key}` asset endpoint.
 - Both are anonymous and cacheable.
 
 ---

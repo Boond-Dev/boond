@@ -24,6 +24,29 @@ func TestSearchAndFont(t *testing.T) {
 	}
 }
 
+func TestCommonPacksSearch(t *testing.T) {
+	groups, err := Search("home", 60)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := map[string]bool{}
+	for _, group := range groups {
+		for _, icon := range group.Icons {
+			found[icon.Pack] = true
+			if icon.Asset != "" {
+				if _, _, ok := Asset(icon.Pack, icon.Key); !ok {
+					t.Errorf("asset missing for %s/%s", icon.Pack, icon.Key)
+				}
+			}
+		}
+	}
+	for _, pack := range []string{"bx", "md", "fa", "fe", "io", "bi", "ri", "he", "cg", "i8"} {
+		if !found[pack] {
+			t.Errorf("pack %s missing from home search", pack)
+		}
+	}
+}
+
 func TestIcons8Asset(t *testing.T) {
 	groups, err := Search("bookmark", 60)
 	if err != nil {

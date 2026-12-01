@@ -137,6 +137,20 @@ func TestIcons8CoverAsset(t *testing.T) {
 	}
 }
 
+func TestSvgPackAssetCORS(t *testing.T) {
+	s := testServer(t)
+	req := httptest.NewRequest(http.MethodGet, "/v1/icons/cover/bx/bx-home", nil)
+	req.Header.Set("Origin", "http://localhost:8080")
+	rec := httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "image/svg+xml" ||
+		rec.Header().Get("Access-Control-Allow-Origin") != "http://localhost:8080" ||
+		!strings.Contains(rec.Body.String(), "#9aa0a6") {
+		t.Fatalf("asset status=%d type=%q cors=%q body=%s", rec.Code,
+			rec.Header().Get("Content-Type"), rec.Header().Get("Access-Control-Allow-Origin"), rec.Body.String())
+	}
+}
+
 func TestAIRejected(t *testing.T) {
 	s := testServer(t)
 	req := httptest.NewRequest(http.MethodPost, "/rest/v2/ai/mcp", nil)

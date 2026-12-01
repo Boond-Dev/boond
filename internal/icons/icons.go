@@ -8,7 +8,7 @@ import (
 	"sync"
 )
 
-//go:embed assets/*.manifest.json assets/*.woff2 assets/i8/*.svg
+//go:embed assets/*.manifest.json assets/*.woff2 assets/*/*.svg
 var assets embed.FS
 
 type Icon struct {
@@ -42,6 +42,9 @@ var (
 		"mat": "Material Icon Theme", "fl": "Fluent Emoji",
 		"fs": "Fluent UI System", "fc": "Flat Color Icons",
 		"si": "Simple Icons", "ex": "Extra Icons", "i8": "Icons8 Flat Color",
+		"bx": "Boxicons", "md": "Material Icons", "fa": "Font Awesome",
+		"fe": "Feather", "io": "Ionicons", "bi": "Bootstrap Icons",
+		"ri": "Remix Icon", "he": "Heroicons", "cg": "css.gg",
 	}
 )
 
@@ -190,7 +193,26 @@ func Asset(pack, key string) ([]byte, string, bool) {
 	if err != nil {
 		return nil, "", false
 	}
+	// New SVG packs are monochrome and use currentColor or no fill at all.
+	// Render them in a neutral grey so they stay visible on light and dark
+	// collection sidebars. Icons8 assets keep their original color palette.
+	if icon.Pack != "i8" {
+		data = neutralSVG(data)
+	}
 	return data, "image/svg+xml", true
+}
+
+const iconInk = "#9aa0a6"
+
+func neutralSVG(data []byte) []byte {
+	s := strings.ReplaceAll(string(data), "currentColor", iconInk)
+	// Filled SVGs that rely on the implicit black default need an explicit fill.
+	if !strings.Contains(s, "fill=") && !strings.Contains(s, "stroke=") {
+		if end := strings.Index(s, ">"); end >= 0 {
+			s = s[:end] + ` fill="` + iconInk + `"` + s[end:]
+		}
+	}
+	return []byte(s)
 }
 
 func countIcons(groups map[string][]Icon) int {
