@@ -45,6 +45,9 @@ small, known set of files instead of a giant merge.
 | `assets/app.js`, `background.js` | `extension/scripts/fix-extension-bundles.cjs` | Removes the core-js circular import that crashes the popup; opens first-run setup in a tab. |
 | `src/co/picker/icon/*` | `web/overrides/...` and `extension/overrides/...` | Searchable collection icon picker backed by the Boond catalog. |
 | `src/routes/settings/backups/*` | `web/overrides/...` | Personal S3 destination form and Upload/Remove S3 actions. |
+| `src/co/user/profile/menu.js` | `web/overrides/...` and `extension/overrides/...` | Boond profile menu: settings, latest-release extension link, logout; no download/blog/help items. |
+| `src/routes/account/tfa/login.js` | `web/overrides/...` and `extension/overrides/...` | TFA login accepts recovery codes as well as six-digit TOTP codes. |
+| `src/config/links.js` | `web/overrides/...` and `extension/overrides/...` | Extension/download links point at the latest Boond release. |
 | `src/routes/extension/clipper/header.js` | `extension/overrides/...` | Opens the web Backups settings; removes the upstream AI action. |
 | `src/target/extension/manifest/index.js` | upstream (not edited) | Manifest fields are post-processed by `extension/scripts/build-manifest.cjs`. |
 
