@@ -118,7 +118,7 @@ function* loginWithPassword({email, password, onSuccess, onFail}) {
 function* registerWithPassword({name, email, password, invite, onSuccess, onFail}) {
 	try {
 		let recaptcha
-		if (RAINDROP_ENVIRONMENT == 'browser')
+		if (RAINDROP_ENVIRONMENT == 'browser' && !process.env.BOOND_SELFHOST)
 			try {
 				const inst = yield call(loadRecaptcha, RECAPTCHA_SITE_KEY, { useRecaptchaNet: true })
 				recaptcha = yield call([inst, inst.execute], 'signup')
@@ -305,3 +305,4 @@ function* confirmEmail({ token, onSuccess, onFail }) {
 		onFail(error)
 	}
 }
+
