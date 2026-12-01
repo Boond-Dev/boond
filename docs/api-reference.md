@@ -1103,3 +1103,4 @@ Non-admin sessions are redirected to `/admin/login`; admin APIs return 401.
 | Upload | yes | no file/invalid | no auth | no write | collection missing | — | size | — |
 | Export | yes | bad format | no auth | no read | unknown | — | too big | — |
 
+

@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Boond API</title>
+<style>
+:root{
+  color-scheme:dark;
+  --bg:#17191c;--panel:#202327;--panel2:#272b30;--border:#353a41;
+  --text:#edf0f3;--muted:#9aa3ad;--accent:#d6b77a;--accent2:#e6cd9b;
+  --get:#4aa8ff;--post:#55c98a;--put:#e0b25e;--delete:#ff766b;--patch:#b99cff;
+  --radius:10px;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+a{color:var(--accent2);text-decoration:none}
+code{font:12px/1.4 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--accent2);background:var(--panel2);border-radius:5px;padding:2px 5px}
+header{position:sticky;top:0;z-index:5;background:rgba(23,25,28,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--border)}
+.top{max-width:1280px;margin:0 auto;padding:16px 22px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;font-size:18px;font-weight:750;letter-spacing:.2px}
+.brand svg{width:27px;height:27px}
+.brand small{display:block;color:var(--muted);font-size:10px;font-weight:600;letter-spacing:.7px;text-transform:uppercase}
+.top .spacer{flex:1}
+.top .meta{color:var(--muted);font-size:12px}
+.search{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:9px 12px;color:var(--text);min-width:260px;outline:none}
+.search:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(214,183,122,.15)}
+.layout{max-width:1280px;margin:0 auto;display:grid;grid-template-columns:230px minmax(0,1fr);gap:26px;padding:22px}
+aside{position:sticky;top:83px;align-self:start;max-height:calc(100vh - 105px);overflow:auto}
+aside h3{font-size:10px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);margin:0 0 8px 8px}
+aside button{display:block;width:100%;text-align:left;background:transparent;border:0;color:var(--muted);padding:7px 9px;border-radius:7px;cursor:pointer;font:inherit}
+aside button:hover{background:var(--panel2);color:var(--text)}
+aside button.active{background:var(--panel2);color:var(--accent)}
+main{min-width:0}
+.intro{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);padding:18px;margin-bottom:18px}
+.intro h1{font-size:22px;margin:0 0 6px}
+.intro p{color:var(--muted);margin:6px 0;max-width:80ch}
+.auth-note{font-size:12px;color:var(--muted);margin-top:12px;padding-top:12px;border-top:1px solid var(--border)}
+.auth-note b{color:var(--text)}
+.group{margin-bottom:24px;scroll-margin-top:90px}
+.group>h2{font-size:15px;margin:0 0 10px;padding:0 2px}
+.op{background:var(--panel);border:1px solid var(--border);border-radius:9px;margin-bottom:8px;overflow:hidden}
+.op summary{cursor:pointer;list-style:none;padding:11px 13px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.op summary::-webkit-details-marker{display:none}
+.method{display:inline-flex;justify-content:center;min-width:58px;padding:3px 7px;border-radius:5px;font-size:10px;font-weight:800;letter-spacing:.5px;color:#0f1215;background:var(--muted)}
+.method.get{background:var(--get)}.method.post{background:var(--post)}.method.put{background:var(--put)}
+.method.delete{background:var(--delete)}.method.patch{background:var(--patch)}
+.path{font:12px/1.4 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--text)}
+.summary{color:var(--muted);font-size:13px;margin-left:auto}
+.op[open] summary{border-bottom:1px solid var(--border)}
+.body{padding:14px 16px 16px}
+.body p{margin:0 0 10px;color:var(--muted)}
+.body h4{font-size:11px;text-transform:uppercase;letter-spacing:.7px;color:var(--muted);margin:16px 0 7px}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th,td{border-bottom:1px solid var(--border);padding:7px 8px;text-align:left;vertical-align:top}
+th{color:var(--muted);font-size:10px;text-transform:uppercase;letter-spacing:.5px;font-weight:700}
+tr:last-child td{border-bottom:0}
+.pill{font-size:10px;color:var(--muted);border:1px solid var(--border);border-radius:999px;padding:1px 6px;margin-left:5px}
+pre{white-space:pre-wrap;overflow:auto;background:#121417;border:1px solid var(--border);border-radius:7px;padding:10px;color:#cfd6dd;font-size:12px}
+.empty{color:var(--muted);padding:20px;text-align:center;border:1px dashed var(--border);border-radius:9px}
+footer{max-width:1280px;margin:0 auto;padding:0 22px 40px;color:var(--muted);font-size:12px}
+@media(max-width:820px){.layout{display:block;padding:16px}aside{position:static;max-height:none;margin-bottom:18px;display:flex;gap:4px;overflow:auto;padding-bottom:6px}aside h3{display:none}aside button{width:auto;white-space:nowrap}.summary{display:none}}
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" fill="none"><path d="M16 3.5c4.8 6.2 8.5 10.4 8.5 15A8.5 8.5 0 0 1 16 27a8.5 8.5 0 0 1-8.5-8.5c0-4.6 3.7-8.8 8.5-15Z" fill="#0087ea"/><path d="M16 8.5c3 4 5.3 6.9 5.3 10a5.3 5.3 0 0 1-10.6 0c0-3.1 2.3-6 5.3-10Z" fill="#7cc7ff"/></svg>
+      <div>Boond <small>API reference</small></div>
+    </div>
+    <div class="spacer"></div>
+    <input id="search" class="search" placeholder="Search endpoints…" autocomplete="off">
+    <span class="meta"><a href="/openapi.json">openapi.json</a> · <span id="version">…</span></span>
+  </div>
+</header>
+
+<div class="layout">
+  <aside id="tags"></aside>
+  <main>
+    <section class="intro">
+      <h1 id="title">Boond API</h1>
+      <p id="description">Loading the API description…</p>
+      <div class="auth-note">
+        <b>Authentication:</b> send the <code>boond_session</code> cookie from
+        <code>POST /v1/auth/email/login</code>, or an <code>Authorization: Bearer …</code>
+        OAuth token. Admin endpoints additionally require an administrator account.
+        Public endpoints are marked as such in the description.
+      </div>
+    </section>
+    <div id="groups"></div>
+  </main>
+</div>
+
+<footer>
+  Generated from the OpenAPI document bundled with this Boond server. The same
+  schema is available at <a href="/openapi.json"><code>/openapi.json</code></a>.
+</footer>
+
+<script>
+(function(){
+  var spec = null
+  var operations = []
+
+  function esc(value){
+    return String(value == null ? '' : value)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;')
+  }
+
+  function schemaName(schema){
+    if (!schema) return 'object'
+    if (schema.$ref) return schema.$ref.split('/').pop()
+    if (schema.type) return schema.type
+    return 'object'
+  }
+
+  function collect(){
+    var list = []
+    Object.keys(spec.paths || {}).forEach(function(path){
+      Object.keys(spec.paths[path]).forEach(function(method){
+        var op = spec.paths[path][method]
+        if (!op || method === 'parameters') return
+        var tags = op.tags && op.tags.length ? op.tags : ['Other']
+        list.push({path: path, method: method.toUpperCase(), op: op, tags: tags, search: (path + ' ' + (op.summary || '') + ' ' + tags.join(' ') + ' ' + (op.operationId || '')).toLowerCase()})
+      })
+    })
+    return list.filter(function(x){ return x.method !== 'PARAMETERS' })
+  }
+
+  function renderSidebar(){
+    var box = document.getElementById('tags')
+    var tags = (spec.tags || []).slice()
+    if (!tags.length) {
+      var names = {}
+      operations.forEach(function(x){ x.tags.forEach(function(t){ names[t] = true }) })
+      tags = Object.keys(names).map(function(name){ return {name: name, description: ''} })
+    }
+    box.innerHTML = '<h3>Resources</h3>'
+    tags.forEach(function(tag){
+      var b = document.createElement('button')
+      b.textContent = tag.name
+      b.onclick = function(){
+        document.querySelectorAll('aside button').forEach(function(x){ x.classList.remove('active') })
+        b.classList.add('active')
+        var el = document.getElementById('tag-' + tag.name.replace(/[^a-z0-9]/gi, '-'))
+        if (el) el.scrollIntoView({behavior: 'smooth', block: 'start'})
+      }
+      box.appendChild(b)
+    })
+  }
+
+  function paramRows(params){
+    if (!params || !params.length) return ''
+    var html = '<h4>Parameters</h4><table><tr><th>Name</th><th>In</th><th>Type</th><th>Description</th></tr>'
+    params.forEach(function(p){
+      if (p.$ref) {
+        var key = p.$ref.split('/').pop()
+        p = (spec.components && spec.components.parameters && spec.components.parameters[key]) || {}
+      }
+      var schema = p.schema || {}
+      html += '<tr><td><code>' + esc(p.name) + '</code>' + (p.required ? '<span class="pill">required</span>' : '') +
+        '</td><td>' + esc(p.in) + '</td><td>' + esc(schemaName(schema)) + '</td><td>' + esc(p.description || '') + '</td></tr>'
+    })
+    return html + '</table>'
+  }
+
+  function bodyBlock(body){
+    if (!body) return ''
+    var content = body.content || {}
+    var types = Object.keys(content)
+    if (!types.length) return ''
+    var out = '<h4>Request body <span class="pill">' + esc(types.join(', ')) + '</span></h4>'
+    types.forEach(function(type){
+      var schema = content[type].schema || {}
+      out += '<pre>' + esc(JSON.stringify(schema, null, 2)) + '</pre>'
+    })
+    return out
+  }
+
+  function responseRows(responses){
+    if (!responses) return ''
+    var html = '<h4>Responses</h4><table><tr><th>Status</th><th>Description</th><th>Schema</th></tr>'
+    Object.keys(responses).forEach(function(code){
+      var r = responses[code] || {}
+      if (r.$ref) {
+        var key = r.$ref.split('/').pop()
+        r = (spec.components && spec.components.responses && spec.components.responses[key]) || {}
+      }
+      var schema = ''
+      if (r.content && r.content['application/json'] && r.content['application/json'].schema)
+        schema = schemaName(r.content['application/json'].schema)
+      else if (r.content) {
+        var first = Object.keys(r.content)[0]
+        if (first) schema = first
+      }
+      html += '<tr><td><code>' + esc(code) + '</code></td><td>' + esc(r.description || '') + '</td><td>' + esc(schema || '—') + '</td></tr>'
+    })
+    return html + '</table>'
+  }
+
+  function renderOperation(item){
+    var details = document.createElement('details')
+    details.className = 'op'
+    var summary = document.createElement('summary')
+    summary.innerHTML = '<span class="method ' + item.method.toLowerCase() + '">' + esc(item.method) + '</span>' +
+      '<span class="path">' + esc(item.path) + '</span>' +
+      '<span class="summary">' + esc(item.op.summary || '') + '</span>'
+    details.appendChild(summary)
+
+    var body = document.createElement('div')
+    body.className = 'body'
+    if (item.op.description) body.innerHTML += '<p>' + esc(item.op.description) + '</p>'
+    body.innerHTML += paramRows(item.op.parameters)
+    body.innerHTML += bodyBlock(item.op.requestBody)
+    body.innerHTML += responseRows(item.op.responses)
+    details.appendChild(body)
+    return details
+  }
+
+  function render(filter){
+    var box = document.getElementById('groups')
+    box.innerHTML = ''
+    var rows = operations.filter(function(x){ return !filter || x.search.indexOf(filter) >= 0 })
+    if (!rows.length) {
+      box.innerHTML = '<div class="empty">No endpoints match.</div>'
+      return
+    }
+    var groups = {}
+    rows.forEach(function(x){ x.tags.forEach(function(t){ (groups[t] = groups[t] || []).push(x) }) })
+    Object.keys(groups).forEach(function(tag){
+      var section = document.createElement('section')
+      section.className = 'group'
+      section.id = 'tag-' + tag.replace(/[^a-z0-9]/gi, '-')
+      section.innerHTML = '<h2>' + esc(tag) + '</h2>'
+      groups[tag].forEach(function(item){ section.appendChild(renderOperation(item)) })
+      box.appendChild(section)
+    })
+  }
+
+  fetch('/openapi.json', {credentials: 'same-origin'})
+    .then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json() })
+    .then(function(data){
+      spec = data
+      operations = collect()
+      document.title = (spec.info && spec.info.title ? spec.info.title : 'Boond API')
+      document.getElementById('title').textContent = (spec.info && spec.info.title) || 'Boond API'
+      document.getElementById('description').textContent = (spec.info && spec.info.description) || ''
+      document.getElementById('version').textContent = 'v' + ((spec.info && spec.info.version) || '')
+      renderSidebar()
+      render('')
+    })
+    .catch(function(err){
+      document.getElementById('description').textContent = 'Could not load /openapi.json: ' + err.message
+      document.getElementById('groups').innerHTML = '<div class="empty">API description unavailable.</div>'
+    })
+
+  document.getElementById('search').addEventListener('input', function(e){
+    render(e.target.value.trim().toLowerCase())
+  })
+})()
+</script>
+</body>
+</html>

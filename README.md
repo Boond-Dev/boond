@@ -127,7 +127,7 @@ docker compose up -d --build
 curl http://127.0.0.1:8080/healthz
 ```
 
-The reference compose ports bind to loopback only: web at
+Every server also serves an interactive API reference at `/docs` and the raw OpenAPI document at `/openapi.json` (for example <http://127.0.0.1:8080/docs>).\n\nThe reference compose ports bind to loopback only: web at
 <http://127.0.0.1:3000> and API at <http://127.0.0.1:8080>. For a public
 deployment, put a TLS reverse proxy in front of the API/web origins and add its
 CIDRs to `BOOND_TRUSTED_PROXIES`; do not expose PostgreSQL.
@@ -218,6 +218,7 @@ and an optional renderer are implemented. Reminder
 delivery, broken-link checks, rendered-content search, and social sign-in remain
 deferred; Dropbox/GDrive/OneDrive destinations are still pending.
 See [`PROGRESS.md`](PROGRESS.md) for the running log.
+
 
 
 
