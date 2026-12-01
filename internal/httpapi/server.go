@@ -125,6 +125,8 @@ func (s *Server) routes() http.Handler {
 	r.Get("/docs/", s.openAPIDocsPage)
 	r.Get("/robots.txt", s.robots)
 	r.Get("/sitemap.xml", s.sitemap)
+	r.Get("/favicon.ico", s.boondFavicon)
+	r.Get("/favicon.svg", s.boondFaviconSVG)
 	r.Get("/favicon/{domain}", s.favicon)
 	r.Get("/render", s.render)
 	r.Get("/render/*", s.render)

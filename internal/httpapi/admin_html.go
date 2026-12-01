@@ -106,7 +106,7 @@ tr:last-child td{border-bottom:0}
 
 const adminPanelHTML = `<!doctype html>
 <html lang="en" data-theme="night"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Boond Admin</title><script>try{document.documentElement.dataset.theme=localStorage.getItem("boond-admin-theme")||"night"}catch(e){document.documentElement.dataset.theme="night"}</script><style>` + adminCSS + `</style></head>
+<title>Boond Admin</title><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate icon" href="/favicon.ico"><script>try{document.documentElement.dataset.theme=localStorage.getItem("boond-admin-theme")||"night"}catch(e){document.documentElement.dataset.theme="night"}</script><style>` + adminCSS + `</style></head>
 <body>
 <div class="app">
   <aside class="sidebar">
@@ -245,7 +245,7 @@ const adminPanelHTML = `<!doctype html>
 </body></html>`
 
 const adminLoginHTML = `<!doctype html>
-<html lang="en" data-theme="night"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Boond Admin — Sign in</title><script>try{document.documentElement.dataset.theme=localStorage.getItem("boond-admin-theme")||"night"}catch(e){document.documentElement.dataset.theme="night"}</script><style>` + adminCSS + `</style></head>
+<html lang="en" data-theme="night"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Boond Admin — Sign in</title><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate icon" href="/favicon.ico"><script>try{document.documentElement.dataset.theme=localStorage.getItem("boond-admin-theme")||"night"}catch(e){document.documentElement.dataset.theme="night"}</script><style>` + adminCSS + `</style></head>
 <body><div class="login"><div class="card">
   <div class="brand"><svg viewBox="0 0 32 32" fill="none"><path d="M16 3.5c4.8 6.2 8.5 10.4 8.5 15A8.5 8.5 0 0 1 16 27a8.5 8.5 0 0 1-8.5-8.5c0-4.6 3.7-8.8 8.5-15Z" fill="#0087ea"/><path d="M16 8.5c3 4 5.3 6.9 5.3 10a5.3 5.3 0 0 1-10.6 0c0-3.1 2.3-6 5.3-10Z" fill="#7cc7ff"/></svg><div>Boond<small>Admin console</small></div></div>
   <div id="err" class="error" style="display:none">Invalid administrator credentials.</div>

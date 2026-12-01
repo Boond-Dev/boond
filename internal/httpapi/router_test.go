@@ -239,3 +239,18 @@ func TestAPIDocs(t *testing.T) {
 		t.Fatal("docs missing CSP")
 	}
 }
+
+func TestBoondFavicon(t *testing.T) {
+	s := testServer(t)
+	for _, path := range []string{"/favicon.ico", "/favicon.svg"} {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		rec := httptest.NewRecorder()
+		s.Handler().ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK || rec.Body.Len() == 0 {
+			t.Fatalf("%s status=%d body=%s", path, rec.Code, rec.Body.String())
+		}
+		if rec.Header().Get("Content-Type") == "" {
+			t.Fatalf("%s missing content type", path)
+		}
+	}
+}

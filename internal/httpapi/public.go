@@ -21,6 +21,8 @@ var publicTemplate = template.Must(template.New("public").Parse(`<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="alternate icon" href="/favicon.ico">
 <title>{{.Data.Title}} — {{.Data.Owner.FullName}}</title>
 <meta name="description" content="{{.Data.Description}}">
 <meta name="robots" content="index,follow">
