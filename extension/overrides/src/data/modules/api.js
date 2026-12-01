@@ -8,36 +8,6 @@ import {
 } from '../constants/app'
 import ApiError from './error'
 
-let cachedServerOrigin
-
-function readServerOrigin() {
-	if (process.env.APP_TARGET !== 'extension')
-		return Promise.resolve('')
-	if (cachedServerOrigin)
-		return Promise.resolve(cachedServerOrigin)
-
-	const ext = typeof browser !== 'undefined' ? browser : (typeof chrome !== 'undefined' ? chrome : null)
-	const area = ext && ext.storage && ext.storage.local
-	if (!area || !area.get) {
-		cachedServerOrigin = ''
-		return Promise.resolve('')
-	}
-
-	return new Promise(resolve=>{
-		const done = (value)=>{
-			cachedServerOrigin = String(value || '').replace(/\/+$/, '')
-			resolve(cachedServerOrigin)
-		}
-		try {
-			const maybePromise = area.get('boond_server_url', result=>done(result && result.boond_server_url))
-			if (maybePromise && typeof maybePromise.then === 'function')
-				maybePromise.then(result=>done(result && result.boond_server_url)).catch(()=>done(''))
-		} catch (e) {
-			done('')
-		}
-	})
-}
-
 function* get(url, overrideOptions={}) {
 	const res = yield req(url, overrideOptions, API_RETRIES)
 
@@ -130,13 +100,10 @@ function* del(url, data={}, options={}) {
 }
 
 function* req(url, options={}, retries=0) {
-	const serverOrigin = yield call(readServerOrigin)
-	const endpoint = serverOrigin ? `${serverOrigin}/v1/` : API_ENDPOINT_URL
-	const appBase = serverOrigin || APP_BASE_URL
-	var finalURL = endpoint + url
+	var finalURL = API_ENDPOINT_URL + url
 
 	if (url.indexOf('/') == 0)
-		finalURL = appBase + url
+		finalURL = APP_BASE_URL + url
 	else if (url.indexOf('http') == 0)
 		finalURL = url
 
@@ -183,13 +150,33 @@ function* read(res, type) {
 	}
 }
 
+const API_ERROR_MESSAGES = {
+	invite_required: 'That invite code is not valid.',
+	signup_closed: 'Registration is closed on this Boond server.',
+	rate_limit: 'Too many attempts. Please try again later.',
+	email_unconfirmed: 'Confirm your email address before signing in.',
+	email_required: 'Enter an email address.',
+	invalid_url: 'That URL is not valid.'
+}
+
 const fetchWrap = (url, options)=>(
 	fetch(url, options)
-		.then((res)=>{
+		.then(async (res)=>{
 			if (res.status >= 200 && res.status < 300)
 				return res
-			else
-				throw new ApiError({ status: res.status, errorMessage: 'fail_fetch_status' })
+
+			let body = null
+			try { body = await res.json() } catch(e) {}
+
+			const code = body && body.error
+			throw new ApiError({
+				status: res.status,
+				error: code,
+				errorMessage:
+					API_ERROR_MESSAGES[code] ||
+					(body && body.errorMessage) ||
+					`Request failed (HTTP ${res.status})`
+			})
 		})
 )
 
