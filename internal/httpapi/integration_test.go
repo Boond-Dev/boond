@@ -357,6 +357,35 @@ func TestIntegrationHTTPSharingPublic(t *testing.T) {
 	}); code != http.StatusForbidden {
 		t.Fatalf("viewer write status=%d", code)
 	}
+
+	// Owner removes the collaborator by sending an empty role (Raindrop UI contract).
+	sharing := ownerClient.do("GET", fmt.Sprintf("/v1/collection/%d/sharing", cid), nil, http.StatusOK)
+	var viewerID int64
+	for _, raw := range sharing["items"].([]any) {
+		item := raw.(map[string]any)
+		if item["email"] == "viewer@example.com" {
+			viewerID = int64(item["_id"].(float64))
+		}
+	}
+	if viewerID == 0 {
+		t.Fatalf("viewer missing from sharing list: %+v", sharing)
+	}
+	ownerClient.do("PUT", fmt.Sprintf("/v1/collection/%d/sharing/%d", cid, viewerID), map[string]any{"role": ""}, http.StatusOK)
+	if code := viewerClient.status("GET", fmt.Sprintf("/v1/collection/%d", cid), nil); code != http.StatusNotFound {
+		t.Fatalf("removed viewer collection status=%d", code)
+	}
+
+	// Collaborator leaves by issuing DELETE /collection/{id}, which must not delete
+	// the owner's collection.
+	invite2 := ownerClient.do("POST", fmt.Sprintf("/v1/collection/%d/sharing", cid), map[string]any{"role": "viewer"}, http.StatusOK)
+	link2 := invite2["link"].(string)
+	token2 := link2[strings.LastIndex(link2, "/")+1:]
+	viewerClient.do("GET", "/v1/collaborators/join?token="+url.QueryEscape(token2), nil, http.StatusOK)
+	viewerClient.do("DELETE", fmt.Sprintf("/v1/collection/%d", cid), nil, http.StatusOK)
+	if code := viewerClient.status("GET", fmt.Sprintf("/v1/collection/%d", cid), nil); code != http.StatusNotFound {
+		t.Fatalf("left collection status=%d", code)
+	}
+	ownerClient.do("GET", fmt.Sprintf("/v1/collection/%d", cid), nil, http.StatusOK)
 }
 
 func TestIntegrationHTTPSignupLogin(t *testing.T) {

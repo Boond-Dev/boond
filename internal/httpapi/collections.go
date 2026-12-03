@@ -141,6 +141,25 @@ func (s *Server) deleteCollection(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"result": true})
 		return
 	}
+	c, err := s.store.GetCollection(r.Context(), u.ID, id)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if c.Access.Level != 4 {
+		// Raindrop's "Leave" action issues DELETE /collection/{id}. Collaborators
+		// must leave the share, not delete the owner's collection.
+		if c.Access.Level < 2 {
+			s.fail(w, r, domain.Forbidden("only the owner can delete this collection"))
+			return
+		}
+		if err := s.store.Unshare(r.Context(), u.ID, id); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"result": true})
+		return
+	}
 	if err := s.store.DeleteCollection(r.Context(), u.ID, id); err != nil {
 		s.fail(w, r, err)
 		return

@@ -113,7 +113,13 @@ func (s *Server) sharingUpdateUser(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, domain.Validation("body", "invalid JSON body"))
 		return
 	}
-	if err := s.store.UpdateShareRole(r.Context(), u.ID, id, target, body.Role); err != nil {
+	if body.Role == "" {
+		// The Raindrop client removes a collaborator by PUT-ing an empty role.
+		if err := s.store.RemoveShare(r.Context(), u.ID, id, target); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	} else if err := s.store.UpdateShareRole(r.Context(), u.ID, id, target, body.Role); err != nil {
 		s.fail(w, r, err)
 		return
 	}
