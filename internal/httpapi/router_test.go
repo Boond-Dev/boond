@@ -280,3 +280,42 @@ func TestExtensionCSRF(t *testing.T) {
 		t.Fatalf("cross-site csrf status=%d", rec.Code)
 	}
 }
+
+func TestCSRFNativeClients(t *testing.T) {
+	s := testServer(t)
+	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})
+
+	cases := []struct {
+		name, origin, sfs, client string
+		want                      int
+	}{
+		{"native app sends no browser headers", "", "", "", http.StatusNoContent},
+		{"native app marker", "", "", "android", http.StatusNoContent},
+		{"browser same-origin", "", "same-origin", "", http.StatusNoContent},
+		{"allowed origin", "http://localhost:8080", "", "", http.StatusNoContent},
+		{"cross-site fetch", "", "cross-site", "", http.StatusForbidden},
+		{"null origin", "null", "", "", http.StatusForbidden},
+		{"evil origin", "https://evil.example", "", "", http.StatusForbidden},
+	}
+
+	for _, tc := range cases {
+		req := httptest.NewRequest(http.MethodPost, "/v1/collection", nil)
+		req = req.WithContext(context.WithValue(req.Context(), cookieKey, true))
+		if tc.origin != "" {
+			req.Header.Set("Origin", tc.origin)
+		}
+		if tc.sfs != "" {
+			req.Header.Set("Sec-Fetch-Site", tc.sfs)
+		}
+		if tc.client != "" {
+			req.Header.Set("X-Boond-Client", tc.client)
+		}
+		rec := httptest.NewRecorder()
+		s.csrf(next).ServeHTTP(rec, req)
+		if rec.Code != tc.want {
+			t.Errorf("%s: status=%d want=%d body=%s", tc.name, rec.Code, tc.want, rec.Body.String())
+		}
+	}
+}

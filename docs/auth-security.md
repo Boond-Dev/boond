@@ -368,6 +368,11 @@ Cookie-auth unsafe methods require:
 
 If neither is present → 403 `csrf`.
 
+Exception: native clients (the Android app, CLI tools) send neither `Origin` nor
+`Sec-Fetch-Site`. They are not browsers and cannot be CSRF'd, so a request with
+neither header is allowed. Browsers always send at least one on a cross-site write.
+The Android client also sets `X-Boond-Client: android`, available for future tightening.
+
 Allow:
 
 - app origin(s), API origin, public site origin;

@@ -503,6 +503,14 @@ func (s *Server) csrf(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
+		// Native clients (Android, CLI, curl) are not browsers: they send
+		// neither Origin nor Sec-Fetch-Site, and they cannot attach a third
+		// party's cookies. Browsers still send at least one of the two on a
+		// cross-site write.
+		if isNativeClient(r) {
+			next.ServeHTTP(w, r)
+			return
+		}
 		s.fail(w, r, domain.NewError(http.StatusForbidden, "csrf", "CSRF check failed"))
 	})
 }
@@ -516,6 +524,14 @@ func isExtensionRequest(r *http.Request) bool {
 		return true
 	}
 	return strings.HasPrefix(origin, "chrome-extension://") || strings.HasPrefix(origin, "moz-extension://")
+}
+
+func isNativeClient(r *http.Request) bool {
+	client := strings.ToLower(strings.TrimSpace(r.Header.Get("X-Boond-Client")))
+	if client == "android" || client == "ios" {
+		return true
+	}
+	return r.Header.Get("Origin") == "" && r.Header.Get("Sec-Fetch-Site") == ""
 }
 
 func (s *Server) rateLimit(next http.Handler) http.Handler {
