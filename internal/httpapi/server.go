@@ -400,7 +400,7 @@ func (s *Server) cors(next http.Handler) http.Handler {
 		}
 		if r.Method == http.MethodOptions {
 			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-			w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, Accept, Origin, X-Requested-With, If-None-Match, Range")
+			w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, Accept, Origin, X-Requested-With, X-Boond-Client, If-None-Match, Range")
 			w.Header().Set("Access-Control-Max-Age", "600")
 			w.WriteHeader(http.StatusNoContent)
 			return
@@ -687,6 +687,10 @@ func isExtensionOrigin(origin string) bool {
 }
 
 func (s *Server) originAllowed(origin string) bool {
+	lower := strings.ToLower(strings.TrimSpace(origin))
+	if strings.HasPrefix(lower, "chrome-extension://") || strings.HasPrefix(lower, "moz-extension://") {
+		return true
+	}
 	for _, allowed := range s.cfg.AllowedOrigins {
 		allowed = strings.TrimRight(allowed, "/")
 		origin = strings.TrimRight(origin, "/")
