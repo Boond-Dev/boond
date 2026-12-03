@@ -25,11 +25,13 @@ Follow this every time, without being asked:
    - Verify both the version tag and `latest` manifests were pushed.
 
 4. **Record the release**
+   - Load the `boond-release-notes` skill before writing or editing GitHub release notes.
    - Commit the source changes before dispatching.
    - Keep release notes in the final response: version, both workflow run URLs,
      image names, and deployment command.
 
 See [docs/releases.md](docs/releases.md) for the exact commands.
+
 
 
 
