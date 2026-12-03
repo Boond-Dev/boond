@@ -115,7 +115,12 @@ function* req(url, options={}, retries=0) {
 
 		try{
 			const winner = yield race({
-				req: call(fetchWrap, finalURL, {...defaultOptions, ...options, signal: abort.signal}),
+				req: call(fetchWrap, finalURL, {
+				...defaultOptions,
+				...options,
+				headers: {...defaultOptions.headers, ...(options.headers || {})},
+				signal: abort.signal
+			}),
 				...( options.timeout !== 0 ? { t: delay(API_TIMEOUT) } : {}) //timeout could be turned off if options.timeout=0
 			})
 
@@ -190,9 +195,12 @@ const checkJSON = (json)=>{
 			throw new ApiError(json)
 }
 
+const IS_EXTENSION = typeof location !== 'undefined' && /^(chrome|moz)-extension:$/.test(location.protocol)
+
 const defaultOptions = {
 	credentials: 'include',
-	mode: 'cors'
+	mode: 'cors',
+	headers: IS_EXTENSION ? { 'X-Boond-Client': 'extension' } : {}
 }
 
 const convertGeneratorToPromise = (gen)=>function(){

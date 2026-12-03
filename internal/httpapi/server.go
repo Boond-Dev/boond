@@ -496,8 +496,26 @@ func (s *Server) csrf(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
+		// Browser-extension pages use a generated chrome-extension:// or
+		// moz-extension:// origin. The extension API client marks its requests;
+		// requiring the marker keeps ordinary cross-site form posts out.
+		if isExtensionRequest(r) {
+			next.ServeHTTP(w, r)
+			return
+		}
 		s.fail(w, r, domain.NewError(http.StatusForbidden, "csrf", "CSRF check failed"))
 	})
+}
+
+func isExtensionRequest(r *http.Request) bool {
+	if r.Header.Get("X-Boond-Client") != "extension" {
+		return false
+	}
+	origin := strings.ToLower(strings.TrimSpace(r.Header.Get("Origin")))
+	if origin == "" {
+		return true
+	}
+	return strings.HasPrefix(origin, "chrome-extension://") || strings.HasPrefix(origin, "moz-extension://")
 }
 
 func (s *Server) rateLimit(next http.Handler) http.Handler {

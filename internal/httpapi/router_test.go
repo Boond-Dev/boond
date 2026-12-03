@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -252,5 +253,30 @@ func TestBoondFavicon(t *testing.T) {
 		if rec.Header().Get("Content-Type") == "" {
 			t.Fatalf("%s missing content type", path)
 		}
+	}
+}
+
+func TestExtensionCSRF(t *testing.T) {
+	s := testServer(t)
+	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) })
+
+	req := httptest.NewRequest(http.MethodPost, "/v1/collection", nil)
+	req = req.WithContext(context.WithValue(req.Context(), cookieKey, true))
+	req.Header.Set("Origin", "chrome-extension://abcdefghijklmnop")
+	req.Header.Set("X-Boond-Client", "extension")
+	rec := httptest.NewRecorder()
+	s.csrf(next).ServeHTTP(rec, req)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("extension csrf status=%d body=%s", rec.Code, rec.Body.String())
+	}
+
+	req = httptest.NewRequest(http.MethodPost, "/v1/collection", nil)
+	req = req.WithContext(context.WithValue(req.Context(), cookieKey, true))
+	req.Header.Set("Origin", "https://evil.example")
+	req.Header.Set("X-Boond-Client", "extension")
+	rec = httptest.NewRecorder()
+	s.csrf(next).ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("cross-site csrf status=%d", rec.Code)
 	}
 }
