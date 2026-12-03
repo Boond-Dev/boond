@@ -507,7 +507,7 @@ func (s *Server) csrf(next http.Handler) http.Handler {
 		// neither Origin nor Sec-Fetch-Site, and they cannot attach a third
 		// party's cookies. Browsers still send at least one of the two on a
 		// cross-site write.
-		if isNativeClient(r) {
+		if s.isNativeClient(r) {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -526,11 +526,15 @@ func isExtensionRequest(r *http.Request) bool {
 	return strings.HasPrefix(origin, "chrome-extension://") || strings.HasPrefix(origin, "moz-extension://")
 }
 
-func isNativeClient(r *http.Request) bool {
+func (s *Server) isNativeClient(r *http.Request) bool {
 	client := strings.ToLower(strings.TrimSpace(r.Header.Get("X-Boond-Client")))
 	if client == "android" || client == "ios" {
 		return true
 	}
+	if s.cfg.CSRFRequireClient {
+		return false
+	}
+	// Legacy compatibility for installs that predate the native client marker.
 	return r.Header.Get("Origin") == "" && r.Header.Get("Sec-Fetch-Site") == ""
 }
 

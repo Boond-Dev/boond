@@ -22,7 +22,7 @@ func testServer(t *testing.T) *Server {
 	cfg := config.Config{
 		PublicURL: public, APIURL: public, AppURL: public, MediaURL: public,
 		CookieName: "boond_session", AllowedOrigins: []string{"http://localhost:8080"},
-		MaxBodyBytes: 32 << 20, RateLimitPerMin: 1000,
+		MaxBodyBytes: 32 << 20, RateLimitPerMin: 1000, CSRFRequireClient: true,
 	}
 	return New(cfg, &store.Store{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 }
@@ -291,8 +291,9 @@ func TestCSRFNativeClients(t *testing.T) {
 		name, origin, sfs, client string
 		want                      int
 	}{
-		{"native app sends no browser headers", "", "", "", http.StatusNoContent},
-		{"native app marker", "", "", "android", http.StatusNoContent},
+		{"headerless native rejected by default", "", "", "", http.StatusForbidden},
+		{"android marker", "", "", "android", http.StatusNoContent},
+		{"ios marker", "", "", "ios", http.StatusNoContent},
 		{"browser same-origin", "", "same-origin", "", http.StatusNoContent},
 		{"allowed origin", "http://localhost:8080", "", "", http.StatusNoContent},
 		{"cross-site fetch", "", "cross-site", "", http.StatusForbidden},
@@ -317,5 +318,20 @@ func TestCSRFNativeClients(t *testing.T) {
 		if rec.Code != tc.want {
 			t.Errorf("%s: status=%d want=%d body=%s", tc.name, rec.Code, tc.want, rec.Body.String())
 		}
+	}
+}
+
+func TestCSRFNativeLegacyOptOut(t *testing.T) {
+	s := testServer(t)
+	s.cfg.CSRFRequireClient = false
+	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})
+	req := httptest.NewRequest(http.MethodPost, "/v1/collection", nil)
+	req = req.WithContext(context.WithValue(req.Context(), cookieKey, true))
+	rec := httptest.NewRecorder()
+	s.csrf(next).ServeHTTP(rec, req)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("legacy headerless status=%d body=%s", rec.Code, rec.Body.String())
 	}
 }

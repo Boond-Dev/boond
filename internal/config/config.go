@@ -29,6 +29,7 @@ type Config struct {
 	CookieDomain          string
 	CookieSameSite        string
 	SecureCookies         bool
+	CSRFRequireClient     bool
 	SessionTTL            time.Duration
 	AllowedOrigins        []string
 	JWTSecret             []byte
@@ -164,6 +165,7 @@ func Load() (Config, error) {
 		RenderURL:             os.Getenv("BOOND_RENDER_URL"),
 	}
 	cfg.SecureCookies = envBool("BOOND_SECURE_COOKIES", public.Scheme == "https")
+	cfg.CSRFRequireClient = envBool("BOOND_CSRF_REQUIRE_CLIENT", true)
 
 	secret, rotated, err := loadOrCreateSecret(cfg.StoragePath)
 	if err != nil {
@@ -320,7 +322,7 @@ var EditableEnv = []string{
 	"BOOND_ALLOW_UNCONFIRMED_LOGIN", "BOOND_OAUTH_PASSWORD_GRANT",
 	"BOOND_MAX_IMAGE_PIXELS", "BOOND_MAX_CONFIG_BYTES", "BOOND_USER_S3_ALLOW_PRIVATE",
 	"BOOND_COOKIE_NAME", "BOOND_COOKIE_DOMAIN", "BOOND_COOKIE_SAMESITE",
-	"BOOND_SESSION_TTL", "BOOND_SECURE_COOKIES", "BOOND_AUTO_CONFIRM_EMAIL",
+	"BOOND_SESSION_TTL", "BOOND_SECURE_COOKIES", "BOOND_CSRF_REQUIRE_CLIENT", "BOOND_AUTO_CONFIRM_EMAIL",
 	"BOOND_MAX_BODY_BYTES", "BOOND_MAX_UPLOAD_BYTES", "BOOND_USER_QUOTA_BYTES",
 	"BOOND_RATE_LIMIT_PER_MIN", "BOOND_LINKS_MAX_BYTES", "BOOND_EXPORT_MAX_BYTES",
 	"BOOND_ARCHIVE_MAX_BYTES", "BOOND_STORAGE_PATH",

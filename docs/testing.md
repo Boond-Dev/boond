@@ -281,7 +281,8 @@ an ID key holds a string — the classic int64→string regression.
 | no session/token | 401 / `unauthorized` + `auth:false` |
 | authenticated, insufficient role | 403 / `forbidden` |
 | browser cookie write without Origin/Sec-Fetch-Site | 403 / `csrf` |
-| native client write (no Origin, no Sec-Fetch-Site) | 2xx |
+| native client write with `X-Boond-Client: android` (no Origin, no Sec-Fetch-Site) | 2xx |
+| headerless native write by default | 403 / `csrf` |
 | duplicate username/email | 409 / `conflict` |
 | oversized body/file | 413 / `payload_too_large`, `file_size_limit` |
 | cycle, invalid file, unverified publish | 422 / `collection_cycle`, `file_invalid`, `email_unverified` |
@@ -478,7 +479,7 @@ Every fixture is parsed twice; both outputs must be byte-identical.
 | `TestJWTHandoffAndReplay` | 302 `?token=`, cookie; replay 401; expiry/aud/signature 401 |
 | `TestJWTMintRequiresSession` | no cookie → login redirect, never a token |
 | `TestDoneURIAllowlist` | `rnio:`, `raindrop:`, `rniomacsafari:`, https app accepted; `javascript:`, `data:`, `file:`, `ftp:`, credentials, `//evil` rejected |
-| `TestCSRFNativeClients` / `TestExtensionCSRF` | native no-header and android marker accepted; browser cross-site/null/evil origin rejected; extension marker accepted; bearer exempt |
+| `TestCSRFNativeClients` / `TestCSRFNativeLegacyOptOut` / `TestExtensionCSRF` | android/ios marker accepted; headerless rejected by default; legacy opt-out accepted; browser cross-site/null/evil origin rejected; extension marker accepted; bearer exempt |
 | `TestCORSMatrix` | 204 + `Max-Age: 600`; never `*` with credentials; disallowed origin gets no ACAO; exposes ETag/Location/rate-limit |
 | `TestRateLimitMatrix` | bearer 120, cookie 600, anonymous 120/IP; headers and `Retry-After`; OPTIONS/healthz exempt; per-user isolation |
 | `TestLoginRateLimitPerIPAndAccount` | 20/5 min per IP, 10/15 min per account, generic message |
