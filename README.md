@@ -95,7 +95,7 @@ the Go binary. The full contract and reconstructed architecture live under
 
 ## Releases
 
-The latest browser-extension release is [`v0.16.2`](https://github.com/boond-dev/server/releases/tag/v0.16.2). The server and web images are **v0.16.3**. The extension bundles are currently
+The latest release is [`v0.16.7`](https://github.com/boond-dev/server/releases/tag/v0.16.7). The server and web images are **v0.16.7**. The extension bundles are currently
 `6.8.6-b0.15`; Chrome is not published to the Chrome Web Store, so use the ZIP from the
 release or load the unpacked build.
 
@@ -218,6 +218,7 @@ and an optional renderer are implemented. Reminder
 delivery, broken-link checks, rendered-content search, and social sign-in remain
 deferred; Dropbox/GDrive/OneDrive destinations are still pending.
 See [`PROGRESS.md`](PROGRESS.md) for the running log.
+
 
 
 
